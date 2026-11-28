@@ -2,6 +2,8 @@
 
 // One lot, opened from the map or the table: its price, papers, availability and history.
 // Admins can edit; everyone else sees the same facts read-only.
+import { ArrowUpRight } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { STATUS_LABEL, StatusSwatch } from "@/components/lots/lot-status";
@@ -265,9 +267,17 @@ function Availability({ lot }: { lot: LotRow }) {
       <h3 className="text-[0.8125rem] font-medium text-ink">Availability</h3>
 
       {lot.status === "RESERVED" || lot.status === "SOLD" ? (
-        <p className="text-[0.8125rem] text-grey">
-          {STATUS_LABEL[lot.status]} through a contract. Its status changes with the contract, not here.
-        </p>
+        <>
+          <p className="text-[0.8125rem] text-grey">
+            {STATUS_LABEL[lot.status]} through a contract. Its status changes with the contract, not here.
+          </p>
+          {lot.contract ? (
+            <Button variant="outline" nativeButton={false} render={<Link href={`/contracts/${lot.contract.id}`} />}>
+              Open {lot.contract.contractNo}
+              <ArrowUpRight />
+            </Button>
+          ) : null}
+        </>
       ) : lot.status === "UNAVAILABLE" ? (
         <>
           <p className="text-[0.8125rem] text-grey">Agents can&apos;t offer this lot while it&apos;s on hold.</p>
@@ -306,9 +316,14 @@ function Availability({ lot }: { lot: LotRow }) {
       ) : (
         <>
           <p className="text-[0.8125rem] text-grey">Available for agents to offer.</p>
-          <Button variant="outline" onClick={() => setAsking(true)}>
-            Put on hold
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button nativeButton={false} render={<Link href={`/contracts/new?lot=${lot.code.replace("466-", "")}`} />}>
+              Reserve this lot
+            </Button>
+            <Button variant="outline" onClick={() => setAsking(true)}>
+              Put on hold
+            </Button>
+          </div>
         </>
       )}
       <Message result={result} />
@@ -368,6 +383,8 @@ function describe(e: LotEvent): string {
   const after = e.after ?? {};
   if (e.action === "lot.put_on_hold") return `Put on hold: ${String(after.reason ?? after.notes ?? "")}`;
   if (e.action === "lot.released") return "Released for sale";
+  if (e.action === "lot.reserved") return `Reserved under ${String(after.contract ?? "a contract")}`;
+  if (e.action === "lot.contract_cancelled") return `${String(after.contract ?? "Contract")} cancelled; back on sale`;
   if (e.action !== "lot.updated") return e.action;
 
   const parts: string[] = [];

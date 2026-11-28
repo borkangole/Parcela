@@ -1,9 +1,9 @@
 // Data for the Lots page: every saleable lot with its price and papers, and its history.
 import "server-only";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { BLOCKS, MAP_PLACEMENT } from "@/data/costa-preciosa";
-import { auditLogs, blocks, lots, projects, user } from "@/db/schema";
+import { auditLogs, blocks, contracts, lots, projects, user } from "@/db/schema";
 import type { LotStatus } from "@/components/lots/lot-status";
 
 export type LotRow = {
@@ -18,6 +18,8 @@ export type LotRow = {
   titleNo: string | null;
   taxDeclarationNo: string | null;
   notes: string | null;
+  /** The reservation or sale on this lot, if any (not cancelled). */
+  contract: { id: string; contractNo: string } | null;
 };
 
 export type LotEvent = {
@@ -56,7 +58,12 @@ export async function getLotsPage() {
   BLOCKS.forEach((b, bi) => b.lots.forEach(([letter], li) => planOrder.set(`466-${letter}`, bi * 100 + li)));
   rows.sort((a, b) => (planOrder.get(a.code) ?? 1e6) - (planOrder.get(b.code) ?? 1e6) || a.code.localeCompare(b.code));
 
-  const lotRows: LotRow[] = rows.map((r) => ({ ...r, area: Number(r.area) }));
+  const open = await db
+    .select({ lotId: contracts.lotId, id: contracts.id, contractNo: contracts.contractNo })
+    .from(contracts)
+    .where(ne(contracts.status, "CANCELLED"));
+  const contractByLot = new Map(open.map((c) => [c.lotId, { id: c.id, contractNo: c.contractNo }]));
+  const lotRows: LotRow[] = rows.map((r) => ({ ...r, area: Number(r.area), contract: contractByLot.get(r.id) ?? null }));
 
   // Who changed what, newest first. Small project, so the whole history fits in one query.
   const events = lotRows.length

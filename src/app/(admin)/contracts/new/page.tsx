@@ -1,0 +1,71 @@
+// Reserve a lot: a new contract. Start from a lot (/contracts/new?lot=E), from an inquiry
+// (?inquiry=…), or from scratch.
+import type { Metadata } from "next";
+import { eq } from "drizzle-orm";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { PageTitle } from "@/components/app/page-header";
+import { PeopleSkeleton } from "@/components/people/people-skeleton";
+import { db } from "@/db";
+import { inquiries } from "@/db/schema";
+import { todayInManila } from "@/lib/dates";
+import { getActiveAgents } from "@/lib/queries/inquiries";
+import { getBuyers } from "@/lib/queries/contracts";
+import { getLotsPage } from "@/lib/queries/lots";
+import { requirePermission } from "@/lib/session";
+import { NewContractForm } from "./new-contract-form";
+
+export const metadata: Metadata = { title: "Reserve a lot | Parcela" };
+
+export default function NewContractPage({ searchParams }: PageProps<"/contracts/new">) {
+  return (
+    <Suspense fallback={<PeopleSkeleton />}>
+      <NewContract searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function NewContract({ searchParams }: Pick<PageProps<"/contracts/new">, "searchParams">) {
+  await connection();
+  await requirePermission({ contract: ["create"] });
+  const [data, buyers, agents, params] = await Promise.all([getLotsPage(), getBuyers(), getActiveAgents(), searchParams]);
+
+  const available = (data?.lots ?? [])
+    .filter((l) => l.status === "AVAILABLE")
+    .map((l) => ({ id: l.id, code: l.code, block: l.block, area: l.area, totalPrice: l.totalPrice }));
+
+  let inquiry: { id: string; clientName: string; phone: string | null; agentId: string; lotId: string | null } | null = null;
+  if (typeof params.inquiry === "string") {
+    const [row] = await db.select().from(inquiries).where(eq(inquiries.id, params.inquiry));
+    if (row && (row.status === "NEW" || row.status === "FOLLOWING_UP")) {
+      inquiry = { id: row.id, clientName: row.clientName, phone: row.phone, agentId: row.agentId, lotId: row.lotId };
+    }
+  }
+  const wanted = typeof params.lot === "string" ? params.lot.toUpperCase() : null;
+  const startLot =
+    available.find((l) => wanted && (l.code === wanted || l.code === `466-${wanted}`)) ??
+    available.find((l) => l.id === inquiry?.lotId);
+
+  return (
+    <div className="dash-enter">
+      <PageTitle eyebrow="Sales · Contracts" title="Reserve a lot">
+        {inquiry ? `For ${inquiry.clientName}, from their inquiry. ` : ""}
+        Set the buyer and the terms. The payment schedule below updates as you type.
+      </PageTitle>
+      {available.length === 0 ? (
+        <p className="rounded-lg border border-border/80 bg-card px-6 py-10 text-center text-[0.875rem] text-grey">
+          No lots are available to reserve.
+        </p>
+      ) : (
+        <NewContractForm
+          lots={available}
+          buyers={buyers.map((b) => ({ id: b.id, fullName: b.fullName, phone: b.phone }))}
+          agents={agents}
+          inquiry={inquiry}
+          startLotId={startLot?.id}
+          today={todayInManila()}
+        />
+      )}
+    </div>
+  );
+}

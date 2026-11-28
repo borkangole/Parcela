@@ -1,0 +1,289 @@
+// One contract: the money at a glance, the full payment schedule, the people, the terms,
+// and what can be done next (extend a reservation, change the tax split, cancel).
+import { ArrowUpRight, Check } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { ContractStatusBadge } from "@/components/contracts/contract-status";
+import { History } from "@/components/people/history";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { AllocatedLine } from "@/lib/contracts";
+import { describeFollowUp, formatDay } from "@/lib/dates";
+import { formatDateTime, formatNumber, formatPesoExact } from "@/lib/format";
+import { getContract } from "@/lib/queries/contracts";
+import { getAuditEvents } from "@/lib/queries/people";
+import { requirePermission } from "@/lib/session";
+import { cn } from "@/lib/utils";
+import { CancelContract, ExtendReservation, TaxSplit } from "./contract-actions";
+import { describeContractEvent } from "./describe";
+
+export const metadata: Metadata = { title: "Contract | Parcela" };
+
+export default function ContractPage({ params, searchParams }: PageProps<"/contracts/[id]">) {
+  return (
+    <Suspense fallback={<ContractSkeleton />}>
+      <Contract params={params} searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+const peso = (c: number) => formatPesoExact(c / 100);
+
+async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) {
+  await connection();
+  await requirePermission({ contract: ["view"], agent: ["manage"] });
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const c = await getContract(id);
+  if (!c) notFound();
+  const events = await getAuditEvents("contract", [c.id]);
+
+  const total = c.schedule.reduce((s, l) => s + l.amount, 0);
+  const late = c.schedule.filter((l) => l.state === "LATE").reduce((s, l) => s + l.amount - l.paid, 0);
+  const open = c.status !== "CANCELLED";
+  const holds = c.reservationExpiresOn ? describeFollowUp(c.reservationExpiresOn, c.today) : null;
+
+  return (
+    <div className="dash-enter space-y-6">
+      {/* Title */}
+      <div>
+        <p className="font-mono text-[0.6875rem] tracking-[0.2em] text-grey uppercase">
+          <Link href="/contracts" className="hover:text-ink">
+            Contracts
+          </Link>{" "}
+          / {c.contractNo}
+        </p>
+        <h1 className="mt-2 text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-ink">
+          Lot {c.lot.code} · {c.buyer.fullName}
+        </h1>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.875rem] text-grey">
+          <ContractStatusBadge status={c.status} />
+          <span aria-hidden>·</span>
+          <span>Reserved {formatDay(c.reservedOn)}</span>
+          {c.status === "RESERVED" && holds ? (
+            <>
+              <span aria-hidden>·</span>
+              <span className={holds.late ? "font-medium text-cherry" : ""}>
+                {holds.late ? `Reservation lapsed ${formatDay(c.reservationExpiresOn!)}` : `Holds until ${formatDay(c.reservationExpiresOn!)}`}
+              </span>
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      {sp.new === "1" ? (
+        <p className="flex items-center gap-2 rounded-lg border border-ink/15 bg-muted/50 px-4 py-3 text-[0.875rem] text-ink">
+          <Check className="size-4" />
+          Saved. Lot {c.lot.code} is reserved for {c.buyer.fullName}, and the payment schedule is set.
+        </p>
+      ) : null}
+
+      {!open ? (
+        <section className="rounded-lg border border-border/80 bg-muted/40 px-6 py-5 text-[0.875rem]">
+          <p className="font-medium text-ink">Cancelled {c.cancelledAt ? formatDateTime(new Date(c.cancelledAt)) : ""}</p>
+          <p className="mt-1 text-grey">{c.cancelReason}</p>
+          {c.refund !== null ? <p className="mt-1 text-ink">Refund: {peso(c.refund)}</p> : null}
+        </section>
+      ) : null}
+
+      {/* Money at a glance */}
+      <section className="grid grid-cols-2 overflow-hidden rounded-lg border border-border/80 bg-card lg:grid-cols-4">
+        <Figure label="Price" value={peso(c.price)} />
+        <Figure label="Total to pay" value={peso(total)} note={c.interestRate ? `With ${c.interestRate}% interest a year` : undefined} />
+        <Figure label="Paid" value={peso(c.paid)} note={total ? `${Math.round((c.paid / total) * 100)}%` : undefined} />
+        <Figure
+          label={late > 0 ? "Late" : "Left to pay"}
+          value={peso(late > 0 ? late : Math.max(total - c.paid, 0))}
+          danger={late > 0}
+          note={late > 0 ? `${peso(Math.max(total - c.paid, 0))} left in all` : undefined}
+        />
+      </section>
+
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        {/* Schedule */}
+        <section className="min-w-0 rounded-lg border border-border/80 bg-card">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/80 px-6 py-5">
+            <h2 className="text-[0.875rem] font-semibold text-ink">Payment schedule</h2>
+            <p className="text-[0.8125rem] text-grey">Payments are recorded in Step 8 and fill this in, oldest first.</p>
+          </div>
+          <div className="relative overflow-x-auto">
+            <table className="w-full min-w-[34rem] text-[0.875rem]">
+              <thead>
+                <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
+                  <th className="py-3 pr-3 pl-6 font-normal">#</th>
+                  <th className="px-3 py-3 font-normal">For</th>
+                  <th className="px-3 py-3 font-normal">Due</th>
+                  <th className="px-3 py-3 text-right font-normal">Amount</th>
+                  <th className="py-3 pr-6 pl-3 font-normal">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {c.schedule.map((l) => (
+                  <tr key={l.number} className={cn(l.state === "PAID" && "text-grey")}>
+                    <td className="py-2.5 pr-3 pl-6 text-grey tabular-nums">{l.number}</td>
+                    <td className="px-3 py-2.5 text-ink">{l.label}</td>
+                    <td className="px-3 py-2.5 text-ink tabular-nums">{formatDay(l.dueOn)}</td>
+                    <td className="px-3 py-2.5 text-right text-ink tabular-nums">{peso(l.amount)}</td>
+                    <td className="py-2.5 pr-6 pl-3">
+                      <LineStatus line={l} cancelled={!open} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t border-border/80 font-medium">
+                  <td className="py-3 pr-3 pl-6" />
+                  <td className="px-3 py-3 text-ink" colSpan={2}>
+                    Total
+                  </td>
+                  <td className="px-3 py-3 text-right text-ink tabular-nums">{peso(total)}</td>
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
+
+        {/* Side: people, terms, actions */}
+        <div className="space-y-6">
+          <Card title="Buyer" link={{ href: "/buyers", label: "Buyers" }}>
+            <p className="font-medium text-ink">{c.buyer.fullName}</p>
+            <dl className="mt-2 space-y-1 text-[0.8125rem]">
+              {c.buyer.phone ? <Pair k="Phone" v={c.buyer.phone} /> : null}
+              {c.buyer.email ? <Pair k="Email" v={c.buyer.email} /> : null}
+              {c.buyer.address ? <Pair k="Address" v={c.buyer.address} /> : null}
+            </dl>
+          </Card>
+
+          <Card title="Lot and agent" link={{ href: `/lots?lot=${c.lot.code.replace("466-", "")}`, label: "On the map" }}>
+            <dl className="space-y-1 text-[0.8125rem]">
+              <Pair k="Lot" v={`${c.lot.code}, Block ${c.lot.block}`} />
+              <Pair k="Area" v={`${formatNumber(c.lot.area)} sq.m.`} />
+              <Pair k="Agent" v={c.agent?.fullName ?? "None (direct sale)"} />
+            </dl>
+          </Card>
+
+          <Card title="Terms">
+            <dl className="space-y-1 text-[0.8125rem]">
+              <Pair k="Reservation fee" v={peso(c.reservationFee)} />
+              <Pair
+                k="Down payment"
+                v={`${peso(c.downPayment)}${c.downPaymentMonths > 1 ? ` over ${c.downPaymentMonths} months` : ""}`}
+              />
+              <Pair k="" v={c.reservationInDownPayment ? "Includes the reservation fee" : "On top of the reservation fee"} />
+              <Pair
+                k="Balance"
+                v={c.termMonths ? `${c.termMonths} months, ${peso(c.monthly)} a month` : "In one payment"}
+              />
+              <Pair k="Interest" v={c.interestRate ? `${c.interestRate}% a year` : "None"} />
+              <Pair k="Late penalty" v={c.penaltyRate ? `${c.penaltyRate}% a month` : "None"} />
+            </dl>
+          </Card>
+
+          <Card title="Taxes and fees at transfer">
+            <TaxSplit id={c.id} taxes={c.taxes} disabled={!open} />
+          </Card>
+
+          {open ? (
+            <Card title="Actions">
+              <div className="space-y-5">
+                {c.status === "RESERVED" ? (
+                  <ExtendReservation id={c.id} current={c.reservationExpiresOn} today={c.today} />
+                ) : null}
+                {c.status !== "COMPLETED" ? <CancelContract id={c.id} lotCode={c.lot.code} paid={c.paid} /> : null}
+              </div>
+            </Card>
+          ) : null}
+        </div>
+      </div>
+
+      <section className="rounded-lg border border-border/80 bg-card">
+        <History events={events} describe={describeContractEvent} />
+      </section>
+    </div>
+  );
+}
+
+function LineStatus({ line, cancelled }: { line: AllocatedLine; cancelled: boolean }) {
+  if (cancelled && line.state !== "PAID") return <span className="text-grey">—</span>;
+  switch (line.state) {
+    case "PAID":
+      return (
+        <span className="inline-flex items-center gap-1 text-grey">
+          <Check className="size-3.5" /> Paid
+        </span>
+      );
+    case "LATE":
+      return (
+        <span className="font-medium text-cherry">
+          Late{line.paid ? ` · ${peso(line.amount - line.paid)} left` : ""}
+        </span>
+      );
+    case "PARTIAL":
+      return <span className="text-ink">{peso(line.amount - line.paid)} left</span>;
+    case "DUE":
+      return <span className="font-medium text-ink">Due today</span>;
+    default:
+      return <span className="text-grey">Upcoming</span>;
+  }
+}
+
+function Figure({ label, value, note, danger }: { label: string; value: string; note?: string; danger?: boolean }) {
+  return (
+    <div className="border-border/80 px-6 py-5 not-last:border-r max-lg:nth-[2]:border-r-0 max-lg:nth-[-n+2]:border-b">
+      <p className="font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">{label}</p>
+      <p className={cn("mt-1.5 text-[1.25rem] font-semibold tracking-[-0.01em] tabular-nums", danger ? "text-cherry" : "text-ink")}>
+        {value}
+      </p>
+      {note ? <p className="mt-0.5 text-[0.75rem] text-grey">{note}</p> : null}
+    </div>
+  );
+}
+
+function Card({
+  title,
+  link,
+  children,
+}: {
+  title: string;
+  link?: { href: string; label: string };
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-lg border border-border/80 bg-card p-6">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-[0.875rem] font-semibold text-ink">{title}</h2>
+        {link ? (
+          <Link href={link.href} className="flex items-center gap-1 text-[0.8125rem] text-grey hover:text-ink">
+            {link.label}
+            <ArrowUpRight className="size-3.5" />
+          </Link>
+        ) : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Pair({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex justify-between gap-4">
+      <dt className="text-grey">{k}</dt>
+      <dd className="text-right text-ink tabular-nums">{v}</dd>
+    </div>
+  );
+}
+
+function ContractSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="space-y-3">
+        <Skeleton className="h-3 w-32" />
+        <Skeleton className="h-8 w-72" />
+      </div>
+      <Skeleton className="h-24 rounded-lg" />
+      <Skeleton className="h-[28rem] rounded-lg" />
+    </div>
+  );
+}

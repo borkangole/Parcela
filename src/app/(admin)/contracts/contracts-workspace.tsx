@@ -1,0 +1,168 @@
+"use client";
+
+// The Contracts page body: filters and the table. Each row opens the contract's own page.
+import { ChevronRight, Plus, Search } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Chip, Chips } from "@/components/app/chips";
+import { ContractStatusBadge } from "@/components/contracts/contract-status";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { ContractStatus } from "@/lib/contracts";
+import { describeFollowUp, formatDay } from "@/lib/dates";
+import { formatPeso } from "@/lib/format";
+import type { ContractRow } from "@/lib/queries/contracts";
+import { cn } from "@/lib/utils";
+
+type Show = "OPEN" | ContractStatus | "ALL";
+const peso = (c: number) => formatPeso(Math.round(c / 100));
+
+export function ContractsWorkspace({ contracts, today }: { contracts: ContractRow[]; today: string }) {
+  const router = useRouter();
+  const [show, setShow] = useState<Show>("OPEN");
+  const [query, setQuery] = useState("");
+
+  const match = (r: ContractRow, s: Show) => (s === "ALL" ? true : s === "OPEN" ? r.status !== "CANCELLED" : r.status === s);
+  const count = (s: Show) => contracts.filter((r) => match(r, s)).length;
+  const q = query.trim().toLowerCase();
+  const shown = contracts.filter(
+    (r) =>
+      match(r, show) &&
+      (!q ||
+        r.buyerName.toLowerCase().includes(q) ||
+        r.contractNo.toLowerCase().includes(q) ||
+        r.lotCode.toLowerCase().replace("466-", "") === q.replace("466-", "") ||
+        (r.agentName ?? "").toLowerCase().includes(q)),
+  );
+
+  const filters: [Show, string][] = [
+    ["OPEN", "Open"],
+    ["RESERVED", "Reserved"],
+    ["ACTIVE", "Paying"],
+    ["COMPLETED", "Fully paid"],
+    ["CANCELLED", "Cancelled"],
+    ["ALL", "All"],
+  ];
+
+  return (
+    <section className="min-w-0 rounded-lg border border-border/80 bg-card">
+      <div className="flex flex-col gap-4 border-b border-border/80 p-6 xl:flex-row xl:items-center xl:justify-between">
+        <Chips label="Show">
+          {filters.map(([s, label]) => (
+            <Chip key={s} active={show === s} onClick={() => setShow(s)} count={count(s)}>
+              {label}
+            </Chip>
+          ))}
+        </Chips>
+        <div className="flex gap-2">
+          <div className="relative w-full sm:w-56">
+            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-grey" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buyer, lot, agent or CP-…"
+              aria-label="Find a contract"
+              className="h-9 pl-8"
+            />
+          </div>
+          <Button className="h-9" nativeButton={false} render={<Link href="/contracts/new" />}>
+            <Plus />
+            Reserve a lot
+          </Button>
+        </div>
+      </div>
+
+      {shown.length === 0 ? (
+        <p className="px-6 py-14 text-center text-[0.875rem] text-grey">
+          {contracts.length === 0
+            ? "No contracts yet. Reserve a lot from here, from the Lots page, or from an inquiry."
+            : "No contracts match."}
+        </p>
+      ) : (
+        <div className="relative overflow-x-auto">
+          <table className="w-full min-w-[56rem] text-[0.875rem]">
+            <thead>
+              <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
+                <th className="py-3 pr-3 pl-6 font-normal">Contract</th>
+                <th className="px-3 py-3 font-normal">Buyer</th>
+                <th className="px-3 py-3 font-normal">Lot</th>
+                <th className="px-3 py-3 text-right font-normal">Price</th>
+                <th className="px-3 py-3 font-normal">Paid</th>
+                <th className="px-3 py-3 font-normal">Next due</th>
+                <th className="px-3 py-3 font-normal">Status</th>
+                <th className="py-3 pr-6 pl-3">
+                  <span className="sr-only">Open</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {shown.map((r) => {
+                const pct = r.total ? Math.min(100, Math.round((r.paid / r.total) * 100)) : 0;
+                const expiring =
+                  r.status === "RESERVED" && r.reservationExpiresOn ? describeFollowUp(r.reservationExpiresOn, today) : null;
+                return (
+                  <tr
+                    key={r.id}
+                    onClick={() => router.push(`/contracts/${r.id}`)}
+                    className="group cursor-pointer transition-colors hover:bg-muted/50"
+                  >
+                    <td className="py-3 pr-3 pl-6">
+                      <Link
+                        href={`/contracts/${r.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded-sm font-medium text-ink tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {r.contractNo}
+                      </Link>
+                      <p className="mt-0.5 text-[0.75rem] text-grey">{formatDay(r.reservedOn)}</p>
+                    </td>
+                    <td className="px-3 py-3">
+                      <p className="text-ink">{r.buyerName}</p>
+                      <p className="mt-0.5 text-[0.75rem] text-grey">{r.agentName ?? "Direct sale"}</p>
+                    </td>
+                    <td className="px-3 py-3 text-ink tabular-nums">{r.lotCode}</td>
+                    <td className="px-3 py-3 text-right text-ink tabular-nums">{peso(r.price)}</td>
+                    <td className="w-40 px-3 py-3">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full bg-ink" style={{ width: `${pct}%` }} />
+                      </div>
+                      <p className="mt-1 text-[0.75rem] text-grey tabular-nums">
+                        {peso(r.paid)} of {peso(r.total)}
+                      </p>
+                    </td>
+                    <td className="px-3 py-3">
+                      {r.late > 0 ? (
+                        <p className="font-medium text-cherry tabular-nums">{peso(r.late)} late</p>
+                      ) : r.next ? (
+                        <p className="text-ink tabular-nums">{peso(r.next.amount)}</p>
+                      ) : (
+                        <p className="text-silver">—</p>
+                      )}
+                      {r.next ? (
+                        <p className="mt-0.5 text-[0.75rem] text-grey">
+                          {r.next.label} · {formatDay(r.next.dueOn)}
+                        </p>
+                      ) : null}
+                    </td>
+                    <td className="px-3 py-3">
+                      <ContractStatusBadge status={r.status} />
+                      {expiring ? (
+                        <p className={cn("mt-0.5 text-[0.75rem]", expiring.late ? "text-cherry" : "text-grey")}>
+                          {expiring.late ? "Reservation lapsed" : `Holds until ${formatDay(r.reservationExpiresOn!)}`}
+                        </p>
+                      ) : null}
+                    </td>
+                    <td className="py-3 pr-6 pl-3 text-right">
+                      <ChevronRight className="ml-auto size-4 text-silver transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

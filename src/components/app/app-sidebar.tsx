@@ -4,7 +4,7 @@
 // Collapses to icons on desktop (Ctrl/Cmd + B) and becomes a slide-out menu on phones.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 import { ParcelaLogo, ParcelaMark } from "@/components/brand/logo";
 import {
   Sidebar,
@@ -23,8 +23,6 @@ import {
 import { NAV, type NavItem, SETTINGS_ITEM } from "./nav";
 
 export function AppSidebar({ userMenu }: { userMenu: ReactNode }) {
-  const pathname = usePathname();
-
   return (
     <Sidebar collapsible="icon" className="border-r-0">
       <SidebarHeader className="h-16 justify-center px-4 group-data-[collapsible=icon]:px-2">
@@ -49,9 +47,7 @@ export function AppSidebar({ userMenu }: { userMenu: ReactNode }) {
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {section.items.map((item) => (
-                  <NavLink key={item.href} item={item} pathname={pathname} />
-                ))}
+                <NavLinks items={section.items} />
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -60,7 +56,7 @@ export function AppSidebar({ userMenu }: { userMenu: ReactNode }) {
 
       <SidebarFooter className="gap-1 border-t border-sidebar-border px-2 py-3">
         <SidebarMenu>
-          <NavLink item={SETTINGS_ITEM} pathname={pathname} />
+          <NavLinks items={[SETTINGS_ITEM]} />
         </SidebarMenu>
         {userMenu}
       </SidebarFooter>
@@ -69,9 +65,27 @@ export function AppSidebar({ userMenu }: { userMenu: ReactNode }) {
   );
 }
 
+/**
+ * The links, with the current page marked. Reading the address waits for the request, so
+ * the links show first without a marker and the marker streams in a moment later.
+ */
+function NavLinks({ items }: { items: NavItem[] }) {
+  const plain = items.map((item) => <NavLink key={item.href} item={item} pathname="" />);
+  return (
+    <Suspense fallback={plain}>
+      <CurrentNavLinks items={items} />
+    </Suspense>
+  );
+}
+
+function CurrentNavLinks({ items }: { items: NavItem[] }) {
+  const pathname = usePathname();
+  return items.map((item) => <NavLink key={item.href} item={item} pathname={pathname} />);
+}
+
 function NavLink({ item, pathname }: { item: NavItem; pathname: string }) {
   const { setOpenMobile } = useSidebar();
-  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const active = pathname !== "" && (pathname === item.href || pathname.startsWith(`${item.href}/`));
   const Icon = item.icon;
 
   return (

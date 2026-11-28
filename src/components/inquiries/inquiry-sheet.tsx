@@ -3,6 +3,7 @@
 // The panel for one inquiry (or a new one): call or text the client, update the inquiry,
 // and see its history. Slides in from the right on a computer, up from the bottom on a phone.
 import { MessageSquare, Phone } from "lucide-react";
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { History } from "@/components/people/history";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -171,6 +172,15 @@ function Details({
               <MessageSquare className="size-4" />
             </a>
           </div>
+        ) : null}
+
+        {agents && isOpen(inquiry.status) ? (
+          <Link
+            href={`/contracts/new?inquiry=${inquiry.id}`}
+            className="mt-2 flex h-10 items-center justify-center rounded-lg border border-border/80 text-[0.875rem] font-medium text-ink transition-colors hover:bg-muted/60"
+          >
+            Reserve a lot for {inquiry.clientName.split(" ")[0]}
+          </Link>
         ) : null}
 
         {agents && inquiry.sharedWith.length ? (

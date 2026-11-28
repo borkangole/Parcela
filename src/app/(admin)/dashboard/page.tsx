@@ -11,7 +11,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatLongDate, formatNumber, formatPeso, formatShortDate } from "@/lib/format";
 import { type LotStatus } from "@/components/lots/lot-status";
 import { todayInManila } from "@/lib/dates";
-import { getDueThisWeek, getFollowUpsDue, getLedger, getMonthlyTrend, getProjectLots } from "@/lib/queries/dashboard";
+import {
+  getDueThisWeek,
+  getFollowUpsDue,
+  getLapsedReservations,
+  getLedger,
+  getMonthlyTrend,
+  getProjectLots,
+} from "@/lib/queries/dashboard";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard | Parcela" };
@@ -25,15 +32,23 @@ export default function DashboardPage() {
 }
 
 const ORDER: LotStatus[] = ["SOLD", "RESERVED", "AVAILABLE", "UNAVAILABLE"];
+const DUE_KIND = {
+  RESERVATION: "Reservation fee",
+  DOWN_PAYMENT: "Down payment",
+  MONTHLY: "Monthly payment",
+  BALANCE: "Balance",
+} as const;
 
 async function Dashboard() {
   await connection();
-  const [inventory, ledger, due, trend, followUps] = await Promise.all([
+  const today = todayInManila();
+  const [inventory, ledger, due, trend, followUps, lapsed] = await Promise.all([
     getProjectLots(),
     getLedger(),
     getDueThisWeek(),
     getMonthlyTrend(),
-    getFollowUpsDue(todayInManila()),
+    getFollowUpsDue(today),
+    getLapsedReservations(today),
   ]);
 
   if (!inventory) {
@@ -151,7 +166,7 @@ async function Dashboard() {
                   <div className="min-w-0">
                     <p className="truncate font-medium text-ink">{d.buyer}</p>
                     <p className="text-[0.8125rem] text-grey">
-                      Lot {d.lot} · {d.number === 0 ? "Down payment" : `Installment ${d.number}`}
+                      Lot {d.lot} · {DUE_KIND[d.kind]}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
@@ -165,7 +180,7 @@ async function Dashboard() {
         </Panel>
 
         <Panel title="Needs attention" aside={<PanelLink href="/lots">Lots</PanelLink>}>
-          {onHold.length === 0 && ledger.pastDueAccounts === 0 && followUps === 0 ? (
+          {onHold.length === 0 && ledger.pastDueAccounts === 0 && followUps === 0 && lapsed.length === 0 ? (
             <Empty>Nothing needs you right now.</Empty>
           ) : (
             <ul className="divide-y divide-border/70">
@@ -181,6 +196,21 @@ async function Dashboard() {
                   </div>
                 </li>
               )}
+              {lapsed.map((r) => (
+                <li key={r.id} className="flex items-start gap-3 py-3 text-[0.875rem]">
+                  <span className="mt-1.5 size-2 shrink-0 rounded-full bg-cherry" aria-hidden />
+                  <div>
+                    <p className="font-medium text-ink">
+                      <Link href={`/contracts/${r.id}`} className="underline-offset-4 hover:underline">
+                        Reservation on Lot {r.lot} lapsed
+                      </Link>
+                    </p>
+                    <p className="text-[0.8125rem] text-grey">
+                      {r.buyer} · held until {formatShortDate(r.until)}. Extend it or cancel it.
+                    </p>
+                  </div>
+                </li>
+              ))}
               {followUps > 0 && (
                 <li className="flex items-start gap-3 py-3 text-[0.875rem]">
                   <span className="mt-1.5 size-2 shrink-0 rounded-full bg-ink" aria-hidden />

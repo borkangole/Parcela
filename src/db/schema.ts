@@ -188,11 +188,17 @@ export const contracts = pgTable(
       .notNull()
       .references(() => buyers.id),
     agentId: text("agent_id").references(() => agents.id),
+    // The inquiry this sale came from, if any.
+    inquiryId: text("inquiry_id").references(() => inquiries.id),
     status: contractStatus("status").notNull().default("RESERVED"),
     totalPrice: money("total_price").notNull(),
     reservationFee: money("reservation_fee").notNull().default("0"),
     downPayment: money("down_payment").notNull().default("0"),
-    termMonths: integer("term_months").notNull().default(0),
+    // Does the reservation fee count as part of the down payment? (Either way it counts
+    // toward the price.)
+    reservationInDownPayment: boolean("reservation_in_down_payment").notNull().default(true),
+    downPaymentMonths: integer("down_payment_months").notNull().default(1), // DP spread over this many months
+    termMonths: integer("term_months").notNull().default(0), // 0 = balance paid in one go
     interestRate: percent("interest_rate").notNull().default("0"), // annual %
     penaltyRate: percent("penalty_rate").notNull().default("0"), // % per month late
     monthlyAmortization: money("monthly_amortization").notNull().default("0"),
@@ -235,6 +241,9 @@ export const contracts = pgTable(
 
 // ─────────────────────────── Accounting ───────────────────────────
 
+// What a scheduled amount is for. BALANCE = the rest of the price in one payment (spot cash).
+export const installmentKind = pgEnum("installment_kind", ["RESERVATION", "DOWN_PAYMENT", "MONTHLY", "BALANCE"]);
+
 export const installments = pgTable(
   "installments",
   {
@@ -242,7 +251,8 @@ export const installments = pgTable(
     contractId: text("contract_id")
       .notNull()
       .references(() => contracts.id),
-    number: integer("number").notNull(), // 0 = down payment, 1..n = monthly
+    number: integer("number").notNull(), // 1..n, in the order they fall due
+    kind: installmentKind("kind").notNull().default("MONTHLY"),
     dueDate: timestamp("due_date", { withTimezone: true }).notNull(),
     amountDue: money("amount_due").notNull(),
     createdAt: createdAt(),

@@ -51,6 +51,7 @@ export async function getLedger() {
   const result = await db.execute<{
     contracts: string;
     contract_sales: string;
+    scheduled: string;
     collected: string;
     past_due: string;
     past_due_accounts: string;
@@ -81,18 +82,22 @@ export async function getLedger() {
     select
       (select count(*) from open_contracts)                       as contracts,
       (select coalesce(sum(total_price), 0) from open_contracts)  as contract_sales,
+      (select coalesce(sum(i.amount_due), 0) from installments i
+         join open_contracts c on c.id = i.contract_id)           as scheduled,
       (select coalesce(sum(amount), 0) from paid)                 as collected,
       (select coalesce(sum(amount), 0) from late)                 as past_due,
       (select count(*) from late where amount > 0)                as past_due_accounts
   `);
   const r = result.rows[0];
   const contractSales = Number(r.contract_sales);
+  const scheduled = Number(r.scheduled);
   const collected = Number(r.collected);
   return {
     contracts: Number(r.contracts),
     contractSales,
     collected,
-    outstanding: Math.max(contractSales - collected, 0),
+    // Everything still to be paid on the schedules (price plus any interest), minus payments.
+    outstanding: Math.max(scheduled - collected, 0),
     pastDue: Number(r.past_due),
     pastDueAccounts: Number(r.past_due_accounts),
   };
@@ -103,11 +108,11 @@ export async function getDueThisWeek(limit = 6) {
   const result = await db.execute<{
     due_date: Date;
     amount_due: string;
-    number: number;
+    kind: "RESERVATION" | "DOWN_PAYMENT" | "MONTHLY" | "BALANCE";
     buyer: string;
     lot: string;
   }>(sql`
-    select i.due_date, i.amount_due, i.number, b.full_name as buyer, l.code as lot
+    select i.due_date, i.amount_due, i.kind, b.full_name as buyer, l.code as lot
     from installments i
     join contracts c on c.id = i.contract_id and c.status <> 'CANCELLED'
     join buyers b on b.id = c.buyer_id
@@ -181,4 +186,18 @@ export async function getFollowUpsDue(today: string) {
     .from(inquiries)
     .where(and(inArray(inquiries.status, ["NEW", "FOLLOWING_UP"]), lte(inquiries.followUpOn, today)));
   return row?.n ?? 0;
+}
+
+/** Reservations whose hold date has passed without the contract moving on. */
+export async function getLapsedReservations(today: string) {
+  const result = await db.execute<{ id: string; contract_no: string; lot: string; buyer: string; until: Date }>(sql`
+    select c.id, c.contract_no, l.code as lot, b.full_name as buyer, c.reservation_expires_at as until
+    from contracts c
+    join lots l on l.id = c.lot_id
+    join buyers b on b.id = c.buyer_id
+    where c.status = 'RESERVED'
+      and c.reservation_expires_at < (${today}::date)::timestamp at time zone 'Asia/Manila'
+    order by c.reservation_expires_at
+  `);
+  return result.rows.map((r) => ({ ...r, until: new Date(r.until) }));
 }

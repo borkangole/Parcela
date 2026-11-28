@@ -36,6 +36,13 @@
       "when": 1795881464211,
       "tag": "0004_inquiry_follow_ups",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795888514431,
+      "tag": "0005_contract_terms",
+      "breakpoints": true
     }
   ]
 }

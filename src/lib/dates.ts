@@ -44,3 +44,13 @@ export function describeFollowUp(day: string, today: string): { text: string; la
   if (n < -1) return { text: `${-n} days late`, late: true, due: true };
   return { text: formatDay(day), late: false, due: false };
 }
+
+/** Midnight in Manila on that day, for timestamp columns. */
+export function dayToDate(day: string): Date {
+  return new Date(`${day}T00:00:00+08:00`);
+}
+
+/** The Manila calendar day of a moment. */
+export function dateToDay(d: Date): string {
+  return todayInManila(d);
+}
