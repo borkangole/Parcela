@@ -1,7 +1,13 @@
 // Costa Preciosa lot layout, from the AAAC area breakdown (AAAC_System.pdf).
 // Used by the database seed and by the site plan drawn on the login screen.
 
-export const PROJECT = { name: "Costa Preciosa", grossArea: "11490.000" } as const;
+export const PROJECT = { name: "Costa Preciosa", location: "San Miguel, Iloilo", grossArea: "11490.000" } as const;
+
+// Where the plan sits on the satellite map: the plan's centre, and its turn from north
+// (degrees, clockwise). Fitted to four points read off the imagery (lot 466-E, the Lot A
+// corner, the east end by the river, the tip of Lot U): they agree with the survey within
+// about 4 m. Replace with the surveyor's coordinates when they arrive, then run db:seed.
+export const MAP_PLACEMENT = { lat: 10.783237, lng: 122.463444, rotation: 1.25 } as const;
 
 export type BlockPlan = { name: string; area: string; lots: [letter: string, areaSqm: number][] };
 

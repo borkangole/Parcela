@@ -4,7 +4,7 @@
 import "dotenv/config";
 import { sql } from "drizzle-orm";
 import { db } from "./index";
-import { BLOCKS, PROJECT } from "../data/costa-preciosa";
+import { BLOCKS, MAP_PLACEMENT, PROJECT } from "../data/costa-preciosa";
 import { blocks, lots, projects } from "./schema";
 
 // Lots P and Q are crossed out on the plan. Keep them off sale until the owner confirms.
@@ -24,10 +24,19 @@ const OTHER_AREAS = [
 ] as const;
 
 async function main() {
+  // Map placement: numeric columns take strings.
+  const placement = {
+    mapLat: String(MAP_PLACEMENT.lat),
+    mapLng: String(MAP_PLACEMENT.lng),
+    mapRotation: String(MAP_PLACEMENT.rotation),
+  };
   const [project] = await db
     .insert(projects)
-    .values(PROJECT)
-    .onConflictDoUpdate({ target: projects.name, set: { grossArea: PROJECT.grossArea } })
+    .values({ ...PROJECT, ...placement })
+    .onConflictDoUpdate({
+      target: projects.name,
+      set: { grossArea: PROJECT.grossArea, location: PROJECT.location, ...placement },
+    })
     .returning();
 
   const lotRows: (typeof lots.$inferInsert)[] = [];

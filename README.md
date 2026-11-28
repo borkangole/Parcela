@@ -19,6 +19,7 @@ Real estate management system for **AAAC Corporation**, starting with the Costa 
 | Styling | Tailwind CSS 4, shadcn/ui |
 | Database | PostgreSQL 17 with PostGIS |
 | ORM / migrations | Drizzle ORM + drizzle-kit |
+| Maps | Leaflet with Esri World Imagery (ArcGIS Location Platform, free tier) |
 | Hosting | DigitalOcean (Singapore) + Coolify, domain parcela.ph |
 
 ## Requirements
@@ -102,6 +103,17 @@ If you'd rather not use an installed PostgreSQL, `docker-compose.yml` runs one i
 - Nobody signs themselves up. Admins create every account.
 - `src/proxy.ts` sends anyone not logged in to `/login`. Every page still checks access itself with
   `requireUser()` or `requirePermission({ ... })` from `src/lib/session.ts`.
+
+## Satellite map
+
+The dashboard's Site map has two views: **Plan** (the surveyor's sketch) and **Satellite**.
+Where the plan sits on the imagery is `MAP_PLACEMENT` in `src/data/costa-preciosa.ts`
+(the plan's centre and its turn from north). It's an estimate fitted to points on the imagery,
+accurate to a few metres. `npm run db:seed` copies it to the project (`map_lat`, `map_lng`,
+`map_rotation`). When the surveyor's coordinates arrive, update `MAP_PLACEMENT` and re-seed.
+
+Lot sizes and shapes always come from the survey. Imagery is only requested when someone opens
+Satellite. The free tier allows 2,000,000 tiles a month.
 
 ## Changing the database
 

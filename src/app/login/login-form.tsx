@@ -111,7 +111,7 @@ export function LoginForm({ next }: { next?: string }) {
         <span
           aria-hidden
           className={cn(
-            "absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-[4px] bg-ink transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)]",
+            "absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-[4px] bg-ink transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)]",
             audience === "agent" && "translate-x-full",
           )}
         />
@@ -134,7 +134,7 @@ export function LoginForm({ next }: { next?: string }) {
 
       <div key={`${audience}-${Boolean(formError)}`} className="login-swap">
         <h1 className="text-[2rem] leading-[1.1] font-semibold tracking-[-0.02em] text-ink">{copy.title}</h1>
-        <p className="mt-3 min-h-[3em] text-[15px] leading-normal text-grey">{copy.lead}</p>
+        <p className="mt-3 min-h-[3em] text-[0.9375rem] leading-normal text-grey">{copy.lead}</p>
       </div>
 
       <div aria-live="polite">
@@ -150,7 +150,7 @@ export function LoginForm({ next }: { next?: string }) {
 
       <form onSubmit={onSubmit} noValidate className="mt-8 space-y-6">
         <div className="space-y-2">
-          <Label htmlFor={ids.email} className="text-[13px] font-medium text-ink">
+          <Label htmlFor={ids.email} className="text-[0.8125rem] font-medium text-ink">
             Email
           </Label>
           <Input
@@ -169,7 +169,7 @@ export function LoginForm({ next }: { next?: string }) {
             className="login-input"
           />
           {showEmailErr && (
-            <p id={ids.emailErr} className="text-[13px] text-cherry">
+            <p id={ids.emailErr} className="text-[0.8125rem] text-cherry">
               {errors.email}
             </p>
           )}
@@ -177,7 +177,7 @@ export function LoginForm({ next }: { next?: string }) {
 
         <div className="space-y-2">
           <div className="flex items-baseline justify-between">
-            <Label htmlFor={ids.password} className="text-[13px] font-medium text-ink">
+            <Label htmlFor={ids.password} className="text-[0.8125rem] font-medium text-ink">
               Password
             </Label>
             <ForgotPassword />
@@ -210,18 +210,18 @@ export function LoginForm({ next }: { next?: string }) {
             </button>
           </div>
           {showPasswordErr ? (
-            <p id={ids.passwordErr} className="text-[13px] text-cherry">
+            <p id={ids.passwordErr} className="text-[0.8125rem] text-cherry">
               {errors.password}
             </p>
           ) : capsLock ? (
-            <p className="text-[13px] text-grey">Caps Lock is on.</p>
+            <p className="text-[0.8125rem] text-grey">Caps Lock is on.</p>
           ) : null}
         </div>
 
         <Button
           type="submit"
           disabled={pending}
-          className="group/submit h-12 w-full gap-2 rounded-md bg-ink text-[15px] text-white transition-[background-color,transform] duration-200 hover:bg-ink-2 active:translate-y-px disabled:opacity-100"
+          className="group/submit h-12 w-full gap-2 rounded-md bg-ink text-[0.9375rem] text-white transition-[background-color,transform] duration-200 hover:bg-ink-2 active:translate-y-px disabled:opacity-100"
         >
           {pending ? (
             <>
@@ -243,7 +243,7 @@ export function LoginForm({ next }: { next?: string }) {
 function ForgotPassword() {
   return (
     <Dialog>
-      <DialogTrigger className="text-[13px] text-grey underline-offset-4 transition-colors outline-none hover:text-ink hover:underline focus-visible:text-cherry focus-visible:underline">
+      <DialogTrigger className="text-[0.8125rem] text-grey underline-offset-4 transition-colors outline-none hover:text-ink hover:underline focus-visible:text-cherry focus-visible:underline">
         Forgot password?
       </DialogTrigger>
       <DialogContent>

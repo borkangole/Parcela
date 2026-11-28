@@ -3,7 +3,7 @@
 import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { BLOCKS } from "@/data/costa-preciosa";
+import { BLOCKS, MAP_PLACEMENT } from "@/data/costa-preciosa";
 import { blocks, lots, projects } from "@/db/schema";
 
 import type { LotStatus } from "@/components/lots/lot-status";
@@ -29,6 +29,11 @@ export async function getProjectLots() {
 
   return {
     project: { name: project.name },
+    // Where the plan sits on the satellite map (set by the seed from MAP_PLACEMENT)
+    placement:
+      project.mapLat != null && project.mapLng != null
+        ? { lat: Number(project.mapLat), lng: Number(project.mapLng), rotation: Number(project.mapRotation) }
+        : MAP_PLACEMENT,
     lots: rows.map((r) => ({ ...r, area: Number(r.area) })),
     counts,
     total: rows.length,

@@ -26,3 +26,19 @@ export function StatusSwatch({ status, className }: { status: LotStatus; classNa
     />
   );
 }
+
+const LEGEND_ORDER: LotStatus[] = ["SOLD", "RESERVED", "AVAILABLE", "UNAVAILABLE"];
+
+/** The key to a map's colours. */
+export function StatusLegend({ className }: { className?: string }) {
+  return (
+    <ul className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.75rem] text-grey", className)}>
+      {LEGEND_ORDER.map((s) => (
+        <li key={s} className="flex items-center gap-1.5">
+          <StatusSwatch status={s} />
+          {STATUS_LABEL[s]}
+        </li>
+      ))}
+    </ul>
+  );
+}

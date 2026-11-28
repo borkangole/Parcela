@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { PageTitle } from "@/components/app/page-header";
 import { CollectionsLineChart, SalesBarChart } from "@/components/charts/trend-charts";
-import { SiteMap } from "@/components/lots/site-map";
+import { SiteMapPanel } from "@/components/lots/site-map-panel";
 import { STATUS_LABEL, StatusSwatch } from "@/components/lots/lot-status";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatLongDate, formatNumber, formatPeso, formatShortDate } from "@/lib/format";
@@ -37,7 +37,7 @@ async function Dashboard() {
   if (!inventory) {
     return (
       <Panel title="No project yet">
-        <p className="text-[14px] text-grey">
+        <p className="text-[0.875rem] text-grey">
           The database has no project. Run <code className="text-ink">npm run db:seed</code> to load Costa Preciosa.
         </p>
       </Panel>
@@ -58,30 +58,49 @@ async function Dashboard() {
         {formatLongDate(new Date())} · {total} saleable lots in 5 blocks
       </PageTitle>
 
-      {/* Row 1: the plan, and the inventory it adds up to */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+      {/* Row 1: sales trend, and a small map of the lots (the full map lives on the Lots page) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Panel
-          title="Site map"
-          aside={
-            <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-grey">
-              {ORDER.map((s) => (
-                <li key={s} className="flex items-center gap-1.5">
-                  <StatusSwatch status={s} />
-                  {STATUS_LABEL[s]}
-                </li>
-              ))}
-            </ul>
-          }
+          title="Sales per month"
+          aside={<span className="text-[0.8125rem] text-grey tabular-nums">{formatPeso(salesYear)} in 12 months</span>}
         >
-          <SiteMap lots={inventory.lots} />
+          <SalesBarChart data={trend} />
         </Panel>
+        <SiteMapPanel lots={inventory.lots} placement={inventory.placement} />
+      </div>
 
+      {/* Row 2: the money ledger */}
+      <section aria-label="Money" className="grid grid-cols-1 overflow-hidden rounded-lg border border-border/80 bg-card sm:grid-cols-2 lg:grid-cols-4">
+        <Figure label="Contract sales" value={formatPeso(ledger.contractSales)}>
+          {ledger.contracts === 0 ? "No contracts yet" : `${ledger.contracts} active ${ledger.contracts === 1 ? "contract" : "contracts"}`}
+        </Figure>
+        <Figure label="Collected" value={formatPeso(ledger.collected)}>
+          {ledger.contractSales ? `${collectedShare}% of contract sales` : "Verified payments only"}
+        </Figure>
+        <Figure label="Outstanding" value={formatPeso(ledger.outstanding)}>
+          Still owed by buyers
+        </Figure>
+        <Figure label="Past due" value={formatPeso(ledger.pastDue)} alert={ledger.pastDue > 0}>
+          {ledger.pastDueAccounts === 0
+            ? "Every account is up to date"
+            : `${ledger.pastDueAccounts} ${ledger.pastDueAccounts === 1 ? "account" : "accounts"} behind`}
+        </Figure>
+      </section>
+
+      {/* Row 3: collections, and the inventory they come from */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Panel
+          title="Collections"
+          aside={<span className="text-[0.8125rem] text-grey tabular-nums">{formatPeso(collectedYear)} collected in 12 months</span>}
+        >
+          <CollectionsLineChart data={trend} />
+        </Panel>
         <Panel title="Inventory">
-          <p className="text-[44px] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">
+          <p className="text-[2.75rem] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">
             {sold}
-            <span className="text-[20px] font-medium tracking-normal text-grey"> / {total} sold</span>
+            <span className="text-[1.25rem] font-medium tracking-normal text-grey"> / {total} sold</span>
           </p>
-          <p className="mt-2 text-[13px] text-grey">
+          <p className="mt-2 text-[0.8125rem] text-grey">
             {sold === 0 ? "No lots sold yet." : `${soldShare}% of saleable lots are sold.`}
           </p>
 
@@ -106,7 +125,7 @@ async function Dashboard() {
 
           <dl className="mt-6 divide-y divide-border/70">
             {ORDER.map((s) => (
-              <div key={s} className="flex items-center justify-between py-2.5 text-[14px]">
+              <div key={s} className="flex items-center justify-between py-2.5 text-[0.875rem]">
                 <dt className="flex items-center gap-2.5 text-grey">
                   <StatusSwatch status={s} />
                   {STATUS_LABEL[s]}
@@ -118,40 +137,6 @@ async function Dashboard() {
         </Panel>
       </div>
 
-      {/* Row 2: the money ledger */}
-      <section aria-label="Money" className="grid grid-cols-1 overflow-hidden rounded-lg border border-border/80 bg-card sm:grid-cols-2 lg:grid-cols-4">
-        <Figure label="Contract sales" value={formatPeso(ledger.contractSales)}>
-          {ledger.contracts === 0 ? "No contracts yet" : `${ledger.contracts} active ${ledger.contracts === 1 ? "contract" : "contracts"}`}
-        </Figure>
-        <Figure label="Collected" value={formatPeso(ledger.collected)}>
-          {ledger.contractSales ? `${collectedShare}% of contract sales` : "Verified payments only"}
-        </Figure>
-        <Figure label="Outstanding" value={formatPeso(ledger.outstanding)}>
-          Still owed by buyers
-        </Figure>
-        <Figure label="Past due" value={formatPeso(ledger.pastDue)} alert={ledger.pastDue > 0}>
-          {ledger.pastDueAccounts === 0
-            ? "Every account is up to date"
-            : `${ledger.pastDueAccounts} ${ledger.pastDueAccounts === 1 ? "account" : "accounts"} behind`}
-        </Figure>
-      </section>
-
-      {/* Row 3: trends over the last 12 months */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Panel
-          title="Sales per month"
-          aside={<span className="text-[13px] text-grey tabular-nums">{formatPeso(salesYear)} in 12 months</span>}
-        >
-          <SalesBarChart data={trend} />
-        </Panel>
-        <Panel
-          title="Collections"
-          aside={<span className="text-[13px] text-grey tabular-nums">{formatPeso(collectedYear)} collected in 12 months</span>}
-        >
-          <CollectionsLineChart data={trend} />
-        </Panel>
-      </div>
-
       {/* Row 4: what needs doing */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Panel title="Due in the next 7 days" aside={<PanelLink href="/payments">Payments</PanelLink>}>
@@ -160,16 +145,16 @@ async function Dashboard() {
           ) : (
             <ul className="divide-y divide-border/70">
               {due.map((d, i) => (
-                <li key={i} className="flex items-center justify-between gap-4 py-3 text-[14px]">
+                <li key={i} className="flex items-center justify-between gap-4 py-3 text-[0.875rem]">
                   <div className="min-w-0">
                     <p className="truncate font-medium text-ink">{d.buyer}</p>
-                    <p className="text-[13px] text-grey">
+                    <p className="text-[0.8125rem] text-grey">
                       Lot {d.lot} · {d.number === 0 ? "Down payment" : `Installment ${d.number}`}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="font-medium text-ink tabular-nums">{formatPeso(d.amount_due)}</p>
-                    <p className="text-[13px] text-grey">{formatShortDate(d.due_date)}</p>
+                    <p className="text-[0.8125rem] text-grey">{formatShortDate(d.due_date)}</p>
                   </div>
                 </li>
               ))}
@@ -183,29 +168,32 @@ async function Dashboard() {
           ) : (
             <ul className="divide-y divide-border/70">
               {ledger.pastDueAccounts > 0 && (
-                <li className="flex items-start gap-3 py-3 text-[14px]">
+                <li className="flex items-start gap-3 py-3 text-[0.875rem]">
                   <span className="mt-1.5 size-2 shrink-0 rounded-full bg-cherry" aria-hidden />
                   <div>
                     <p className="font-medium text-ink">
                       {formatPeso(ledger.pastDue)} past due on {ledger.pastDueAccounts}{" "}
                       {ledger.pastDueAccounts === 1 ? "account" : "accounts"}
                     </p>
-                    <p className="text-[13px] text-grey">Follow up before adding penalties.</p>
+                    <p className="text-[0.8125rem] text-grey">Follow up before adding penalties.</p>
                   </div>
                 </li>
               )}
               {onHold.map((l) => (
-                <li key={l.code} className="flex items-start gap-3 py-3 text-[14px]">
+                <li key={l.code} className="flex items-start gap-3 py-3 text-[0.875rem]">
                   <StatusSwatch status="UNAVAILABLE" className="mt-1" />
                   <div>
                     <p className="font-medium text-ink">
-                      Lot {l.code} is on hold
+                      <Link href={`/lots?lot=${l.code.replace("466-", "")}`} className="underline-offset-4 hover:underline">
+                        Lot {l.code}
+                      </Link>{" "}
+                      is on hold
                       <span className="font-normal text-grey">
                         {" "}
                         · Block {l.block} · {formatNumber(l.area)} sq.m.
                       </span>
                     </p>
-                    {l.notes ? <p className="text-[13px] text-grey">{l.notes}</p> : null}
+                    {l.notes ? <p className="text-[0.8125rem] text-grey">{l.notes}</p> : null}
                   </div>
                 </li>
               ))}
@@ -218,13 +206,14 @@ async function Dashboard() {
 }
 
 function Panel({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
+  // A column, so a chart can grow to fill a panel that's stretched to match its neighbour.
   return (
-    <section className="min-w-0 rounded-lg border border-border/80 bg-card p-6">
+    <section className="flex min-w-0 flex-col rounded-lg border border-border/80 bg-card p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[14px] font-semibold text-ink">{title}</h2>
+        <h2 className="text-[0.875rem] font-semibold text-ink">{title}</h2>
         {aside}
       </div>
-      {children}
+      <div className="min-h-0 flex-1">{children}</div>
     </section>
   );
 }
@@ -242,11 +231,11 @@ function Figure({
 }) {
   return (
     <div className="border-border/80 p-6 not-last:border-b sm:nth-[odd]:border-r lg:border-b-0 lg:not-last:border-r">
-      <p className="font-mono text-[11px] tracking-[0.16em] text-grey uppercase">{label}</p>
-      <p className={cn("mt-3 text-[26px] leading-none font-semibold tracking-[-0.02em] tabular-nums", alert ? "text-cherry" : "text-ink")}>
+      <p className="font-mono text-[0.6875rem] tracking-[0.16em] text-grey uppercase">{label}</p>
+      <p className={cn("mt-3 text-[1.625rem] leading-none font-semibold tracking-[-0.02em] tabular-nums", alert ? "text-cherry" : "text-ink")}>
         {value}
       </p>
-      <p className={cn("mt-2 text-[13px]", alert ? "text-cherry" : "text-grey")}>{children}</p>
+      <p className={cn("mt-2 text-[0.8125rem]", alert ? "text-cherry" : "text-grey")}>{children}</p>
     </div>
   );
 }
@@ -255,7 +244,7 @@ function PanelLink({ href, children }: { href: string; children: React.ReactNode
   return (
     <Link
       href={href}
-      className="group/link flex items-center gap-1 rounded-sm text-[13px] text-grey transition-colors outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
+      className="group/link flex items-center gap-1 rounded-sm text-[0.8125rem] text-grey transition-colors outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
     >
       {children}
       <ArrowUpRight className="size-3.5 transition-transform duration-200 group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5" />
@@ -264,7 +253,7 @@ function PanelLink({ href, children }: { href: string; children: React.ReactNode
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-md bg-muted/60 px-4 py-6 text-center text-[13px] text-grey">{children}</p>;
+  return <p className="rounded-md bg-muted/60 px-4 py-6 text-center text-[0.8125rem] text-grey">{children}</p>;
 }
 
 function DashboardSkeleton() {
@@ -274,11 +263,11 @@ function DashboardSkeleton() {
         <Skeleton className="h-3 w-24" />
         <Skeleton className="h-8 w-64" />
       </div>
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <Skeleton className="h-[420px] rounded-lg" />
-        <Skeleton className="h-[420px] rounded-lg" />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Skeleton className="h-[22rem] rounded-lg" />
+        <Skeleton className="h-[22rem] rounded-lg" />
       </div>
-      <Skeleton className="h-[130px] rounded-lg" />
+      <Skeleton className="h-[8.125rem] rounded-lg" />
     </div>
   );
 }

@@ -106,7 +106,7 @@ export function SitePlan() {
       </svg>
 
       {/* Readout under the map */}
-      <div className="mt-6 flex h-5 items-center gap-3 font-mono text-[11px] tracking-[0.16em] text-silver uppercase">
+      <div className="mt-6 flex h-5 items-center gap-3 font-mono text-[0.6875rem] tracking-[0.16em] text-silver uppercase">
         <span className={`size-2 transition-colors ${hovered ? "bg-cherry" : "bg-ink-3"}`} />
         {hovered ? (
           <span>

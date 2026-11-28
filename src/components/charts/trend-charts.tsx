@@ -19,7 +19,7 @@ import type { MonthPoint } from "@/lib/queries/dashboard";
 const INK = "#0b0b0b";
 const GREY = "#6b6b6b";
 const GRID = "#ececec";
-const AXIS_TEXT = { fill: GREY, fontSize: 12 };
+const AXIS_TEXT = { fill: GREY, fontSize: "0.75rem" };
 
 const compactPeso = new Intl.NumberFormat("en-PH", {
   style: "currency",
@@ -29,10 +29,10 @@ const compactPeso = new Intl.NumberFormat("en-PH", {
 });
 
 /** "2026-11" -> "Nov", and "Jan '27" at the start of a year. */
+// Short month names keep all 12 labels readable at half width; the tooltip gives the year.
 function monthTick(m: string) {
   const [y, mo] = m.split("-").map(Number);
-  const name = new Date(y, mo - 1, 1).toLocaleDateString("en-PH", { month: "short" });
-  return mo === 1 ? `${name} '${String(y).slice(2)}` : name;
+  return new Date(y, mo - 1, 1).toLocaleDateString("en-PH", { month: "short" });
 }
 function monthLong(m: string) {
   const [y, mo] = m.split("-").map(Number);
@@ -41,7 +41,7 @@ function monthLong(m: string) {
 
 function TooltipCard({ title, rows }: { title: string; rows: { label: string; value: string; dash?: boolean; color?: string }[] }) {
   return (
-    <div className="min-w-44 rounded-md border border-border bg-popover px-3 py-2.5 text-[12px] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.25)]">
+    <div className="min-w-44 rounded-md border border-border bg-popover px-3 py-2.5 text-[0.75rem] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.25)]">
       <p className="mb-1.5 font-medium text-ink">{title}</p>
       {rows.map((r) => (
         <p key={r.label} className="flex items-center justify-between gap-6 text-grey">
@@ -65,7 +65,7 @@ function TooltipCard({ title, rows }: { title: string; rows: { label: string; va
 function EmptyOverlay({ children }: { children: React.ReactNode }) {
   return (
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-      <p className="rounded-md bg-background/90 px-3 py-1.5 text-[13px] text-grey">{children}</p>
+      <p className="rounded-md bg-background/90 px-3 py-1.5 text-[0.8125rem] text-grey">{children}</p>
     </div>
   );
 }
@@ -83,7 +83,7 @@ const xAxisProps = { dataKey: "month", tickFormatter: monthTick, tick: AXIS_TEXT
 export function SalesBarChart({ data }: { data: MonthPoint[] }) {
   const empty = data.every((d) => d.sales === 0);
   return (
-    <div className="relative h-60">
+    <div className="relative h-full min-h-60">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barCategoryGap="28%">
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -117,9 +117,9 @@ export function SalesBarChart({ data }: { data: MonthPoint[] }) {
 export function CollectionsLineChart({ data }: { data: MonthPoint[] }) {
   const empty = data.every((d) => d.collected === 0 && d.scheduled === 0);
   return (
-    <div>
+    <div className="flex h-full flex-col">
       {/* Legend: line style + name, so the two series never depend on colour alone */}
-      <ul className="mb-3 flex items-center gap-5 text-[12px] text-grey">
+      <ul className="mb-3 flex items-center gap-5 text-[0.75rem] text-grey">
         <li className="flex items-center gap-2">
           <span aria-hidden className="inline-block w-4 border-t-2 border-ink" />
           Collected
@@ -129,7 +129,7 @@ export function CollectionsLineChart({ data }: { data: MonthPoint[] }) {
           Scheduled
         </li>
       </ul>
-      <div className="relative h-60">
+      <div className="relative min-h-60 flex-1">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke={GRID} />

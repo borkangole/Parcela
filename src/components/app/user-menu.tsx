@@ -42,20 +42,20 @@ export function UserMenu({ user }: { user: MenuUser }) {
               />
             }
           >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-ink-3 text-[12px] font-semibold tracking-wide">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-ink-3 text-[0.75rem] font-semibold tracking-wide">
               {initials(user.name)}
             </span>
             <span className="grid flex-1 text-left leading-tight">
-              <span className="truncate text-[13px] font-medium">{user.name}</span>
-              <span className="truncate text-[12px] text-white/50">{user.roleLabel}</span>
+              <span className="truncate text-[0.8125rem] font-medium">{user.name}</span>
+              <span className="truncate text-[0.75rem] text-white/50">{user.roleLabel}</span>
             </span>
             <ChevronsUpDown className="ml-auto text-white/40" />
           </DropdownMenuTrigger>
           <DropdownMenuContent side={isMobile ? "top" : "right"} align="end" sideOffset={8} className="w-60">
             <DropdownMenuGroup>
               <DropdownMenuLabel className="px-2 py-1.5">
-                <span className="block text-[13px] font-medium text-foreground">{user.name}</span>
-                <span className="block truncate text-[12px] font-normal">{user.email}</span>
+                <span className="block text-[0.8125rem] font-medium text-foreground">{user.name}</span>
+                <span className="block truncate text-[0.75rem] font-normal">{user.email}</span>
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />

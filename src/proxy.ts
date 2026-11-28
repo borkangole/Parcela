@@ -2,6 +2,10 @@
 //
 // This is only a quick first check (it doesn't hit the database). Every page and
 // action still checks the real session with requireUser() / requirePermission().
+//
+// It doesn't send cookie holders away from /login: a cookie can outlive its session
+// (signed out by an admin, deactivated, expired), and bouncing those visitors between
+// /login and the app would loop forever. The login page checks the real session instead.
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 
@@ -16,10 +20,6 @@ export function proxy(request: NextRequest) {
     const url = new URL("/login", request.url);
     if (pathname !== "/") url.searchParams.set("next", pathname);
     return NextResponse.redirect(url);
-  }
-
-  if (hasSession && pathname === "/login") {
-    return NextResponse.redirect(new URL("/", request.url));
   }
 
   return NextResponse.next();

@@ -43,6 +43,11 @@ export const projects = pgTable("projects", {
   location: text("location"),
   grossArea: sqm("gross_area").notNull(),
   notes: text("notes"),
+  // Where the plan sits on the satellite map: the plan's centre, and how far it is turned
+  // from north (degrees, clockwise). Filled by the seed from MAP_PLACEMENT.
+  mapLat: numeric("map_lat", { precision: 10, scale: 7 }),
+  mapLng: numeric("map_lng", { precision: 10, scale: 7 }),
+  mapRotation: numeric("map_rotation", { precision: 6, scale: 2 }).notNull().default("0"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

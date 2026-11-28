@@ -6,9 +6,9 @@ import { useState } from "react";
 import { LOT_SHAPES, MAP_SIZE, type MapShape, OTHER_SHAPES } from "@/data/costa-preciosa-map";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { type LotStatus, STATUS_LABEL, StatusSwatch } from "./lot-status";
+import { type LotStatus, STATUS_LABEL, StatusLegend, StatusSwatch } from "./lot-status";
 
-type Lot = { code: string; status: LotStatus; area: number; block: string | null; notes: string | null };
+export type Lot = { code: string; status: LotStatus; area: number; block: string | null; notes: string | null };
 
 const PAD = 4; // metres of margin around the plan
 const FILL: Record<LotStatus, string> = {
@@ -29,8 +29,24 @@ const OTHER_NAME: Record<NonNullable<MapShape["kind"]>, string> = {
   EXCLUDED: "Excluded area",
 };
 
-export function SiteMap({ lots }: { lots: Lot[] }) {
+export type MapSelection = {
+  /** The lot that's open, drawn with a heavy outline. */
+  selected?: string | null;
+  /** Called with a lot's code when it's clicked. Without it the map is read-only. */
+  onSelect?: (code: string) => void;
+  /** Lots hidden by a filter: drawn faintly. */
+  dimmed?: ReadonlySet<string>;
+};
+
+export function SiteMap({
+  lots,
+  selected,
+  onSelect,
+  dimmed,
+  size = "compact",
+}: { lots: Lot[]; size?: "compact" | "large" } & MapSelection) {
   const byCode = new Map(lots.map((l) => [l.code, l]));
+  const selectedShape = selected ? LOT_SHAPES.find((s) => s.code === selected) : undefined;
   const [hover, setHover] = useState<Lot | null>(null);
   const vb = `${-PAD} ${-PAD} ${MAP_SIZE.width + PAD * 2} ${MAP_SIZE.height + PAD * 2}`;
 
@@ -40,7 +56,7 @@ export function SiteMap({ lots }: { lots: Lot[] }) {
       <div className="-mx-6 overflow-x-auto px-6 pb-1 sm:mx-0 sm:px-0">
         <svg
           viewBox={vb}
-          className="w-full min-w-[640px] sm:min-w-0"
+          className={cn("w-full min-w-[40rem] sm:min-w-0", size === "large" && "max-h-[36rem]")}
           role="img"
           aria-label={`Map of ${lots.length} lots in Costa Preciosa, coloured by status`}
           onMouseLeave={() => setHover(null)}
@@ -91,7 +107,12 @@ export function SiteMap({ lots }: { lots: Lot[] }) {
             const status: LotStatus = lot?.status ?? "UNAVAILABLE";
             const active = hover?.code === s.code;
             return (
-              <g key={s.code} onMouseEnter={() => lot && setHover(lot)}>
+              <g
+                key={s.code}
+                onMouseEnter={() => lot && setHover(lot)}
+                onClick={onSelect && lot ? () => onSelect(s.code) : undefined}
+                className={cn(onSelect && "cursor-pointer", dimmed?.has(s.code) && "opacity-25", "transition-opacity duration-200")}
+              >
                 <path
                   d={s.path}
                   vectorEffect="non-scaling-stroke"
@@ -112,25 +133,43 @@ export function SiteMap({ lots }: { lots: Lot[] }) {
             );
           })}
 
+          {/* The open lot, outlined on top of its neighbours */}
+          {selectedShape ? (
+            <path
+              d={selectedShape.path}
+              vectorEffect="non-scaling-stroke"
+              strokeWidth={3}
+              strokeLinejoin="round"
+              className="pointer-events-none fill-none stroke-ink"
+            />
+          ) : null}
+
           <NorthArrow x={MAP_SIZE.width - 6} y={MAP_SIZE.height - 22} />
           <ScaleBar x={2} y={MAP_SIZE.height - 4} />
         </svg>
       </div>
 
-      <div className="mt-4 flex min-h-5 items-center gap-2.5 text-[13px]" aria-live="polite">
-        {hover ? (
-          <>
-            <StatusSwatch status={hover.status} />
-            <span className="font-medium text-ink tabular-nums">Lot {hover.code}</span>
-            <span className="text-grey">
-              Block {hover.block} · {formatNumber(hover.area)} sq.m. · {STATUS_LABEL[hover.status]}
-            </span>
-            {hover.notes ? <span className="truncate text-grey/80">· {hover.notes}</span> : null}
-          </>
-        ) : (
-          <span className="text-grey">Point at a lot to see its details. Shapes are from the surveyor&apos;s sketch plan.</span>
-        )}
-      </div>
+      <LotReadout lot={hover} />
+    </div>
+  );
+}
+
+/** The line under a map: the lot you're pointing at, or the colour key. */
+export function LotReadout({ lot }: { lot: Lot | null }) {
+  return (
+    <div className="mt-4 flex min-h-5 items-center gap-2.5 text-[0.8125rem]" aria-live="polite">
+      {lot ? (
+        <>
+          <StatusSwatch status={lot.status} />
+          <span className="font-medium text-ink tabular-nums">Lot {lot.code}</span>
+          <span className="truncate text-grey">
+            Block {lot.block} · {formatNumber(lot.area)} sq.m. · {STATUS_LABEL[lot.status]}
+            {lot.notes ? ` · ${lot.notes}` : ""}
+          </span>
+        </>
+      ) : (
+        <StatusLegend />
+      )}
     </div>
   );
 }

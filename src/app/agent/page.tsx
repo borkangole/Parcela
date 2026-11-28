@@ -18,7 +18,7 @@ export default function AgentHome() {
   return (
     <div className="min-h-dvh bg-background">
       <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-border/70 bg-background/90 px-5 backdrop-blur">
-        <ParcelaLogo className="text-[12px] text-ink" markClassName="size-7" />
+        <ParcelaLogo className="text-[0.75rem] text-ink" markClassName="size-7" />
         <SignOutButton />
       </header>
       <main className="mx-auto w-full max-w-xl px-5 py-8">
@@ -46,7 +46,7 @@ async function AvailableLots() {
   return (
     <div className="dash-enter space-y-8">
       {can(user.role, { lot: ["manage"] }) ? (
-        <p className="rounded-md border border-dashed border-silver px-4 py-3 text-[13px] text-grey">
+        <p className="rounded-md border border-dashed border-silver px-4 py-3 text-[0.8125rem] text-grey">
           You&apos;re previewing what agents see.{" "}
           <Link href="/dashboard" className="font-medium text-ink underline-offset-4 hover:underline">
             Back to the dashboard
@@ -55,24 +55,24 @@ async function AvailableLots() {
       ) : null}
 
       <div>
-        <p className="font-mono text-[11px] tracking-[0.2em] text-grey uppercase">Hi, {firstName}</p>
-        <h1 className="mt-2 text-[28px] leading-tight font-semibold tracking-[-0.02em] text-ink">
+        <p className="font-mono text-[0.6875rem] tracking-[0.2em] text-grey uppercase">Hi, {firstName}</p>
+        <h1 className="mt-2 text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-ink">
           {available.length} lots available
         </h1>
-        <p className="mt-1 text-[14px] text-grey">{data?.project.name} · updated live</p>
+        <p className="mt-1 text-[0.875rem] text-grey">{data?.project.name} · updated live</p>
       </div>
 
       {[...blocks.entries()].map(([block, lots]) => (
         <section key={block}>
-          <h2 className="mb-3 flex items-baseline justify-between text-[14px] font-semibold text-ink">
+          <h2 className="mb-3 flex items-baseline justify-between text-[0.875rem] font-semibold text-ink">
             Block {block}
-            <span className="text-[13px] font-normal text-grey">{lots.length} available</span>
+            <span className="text-[0.8125rem] font-normal text-grey">{lots.length} available</span>
           </h2>
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {lots.map((l) => (
               <li key={l.code} className="rounded-md border border-border/80 bg-card px-4 py-3">
-                <p className="text-[15px] font-semibold text-ink tabular-nums">{l.code}</p>
-                <p className="text-[13px] text-grey tabular-nums">{formatNumber(l.area)} sq.m.</p>
+                <p className="text-[0.9375rem] font-semibold text-ink tabular-nums">{l.code}</p>
+                <p className="text-[0.8125rem] text-grey tabular-nums">{formatNumber(l.area)} sq.m.</p>
               </li>
             ))}
           </ul>
@@ -80,7 +80,7 @@ async function AvailableLots() {
       ))}
 
       {available.length === 0 ? (
-        <p className="rounded-md bg-muted/60 px-4 py-8 text-center text-[14px] text-grey">
+        <p className="rounded-md bg-muted/60 px-4 py-8 text-center text-[0.875rem] text-grey">
           No lots are available right now.
         </p>
       ) : null}

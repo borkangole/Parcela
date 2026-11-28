@@ -14,7 +14,7 @@ export function TopBar({ actions }: { actions?: ReactNode }) {
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border/70 bg-background/90 px-4 backdrop-blur sm:px-6">
       <SidebarTrigger className="-ml-1 size-9 text-grey hover:text-ink" />
       <span aria-hidden className="h-4 w-px bg-border" />
-      <nav aria-label="Breadcrumb" className="min-w-0 text-[13px]">
+      <nav aria-label="Breadcrumb" className="min-w-0 text-[0.8125rem]">
         {here ? (
           <ol className="flex items-center gap-2">
             <li className="text-grey">{here.section}</li>
@@ -35,12 +35,12 @@ export function PageTitle({ eyebrow, title, children }: { eyebrow?: string; titl
   return (
     <div className="mb-8">
       {eyebrow ? (
-        <p className="font-mono text-[11px] tracking-[0.2em] text-grey uppercase">{eyebrow}</p>
+        <p className="font-mono text-[0.6875rem] tracking-[0.2em] text-grey uppercase">{eyebrow}</p>
       ) : null}
-      <h1 className="mt-2 text-[28px] leading-tight font-semibold tracking-[-0.02em] text-balance text-ink">
+      <h1 className="mt-2 text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-balance text-ink">
         {title}
       </h1>
-      {children ? <div className="mt-2 text-[14px] text-grey">{children}</div> : null}
+      {children ? <div className="mt-2 text-[0.875rem] text-grey">{children}</div> : null}
     </div>
   );
 }

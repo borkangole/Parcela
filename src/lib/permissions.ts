@@ -26,7 +26,7 @@ export const ac = createAccessControl(statements);
 
 // Admin: the company side (owner and office). Can do everything.
 export const admin = ac.newRole({
-  user: ["create", "list", "set-role", "ban", "set-password", "get", "update"],
+  user: ["create", "list", "set-role", "ban", "set-password", "get", "update", "delete"],
   session: ["list", "revoke"],
   lot: ["view", "manage"],
   agent: ["view", "manage"],

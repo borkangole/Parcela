@@ -139,6 +139,10 @@ body {
 }
 
 @layer base {
+  /* The whole app is sized in rem, so this one number scales everything: 110% = 17.6px. */
+  html {
+    font-size: 110%;
+  }
   * {
     @apply border-border outline-ring/50;
   }
@@ -173,7 +177,7 @@ body {
   height: 3rem;
   border-radius: 0.375rem;
   padding-inline: 0.875rem;
-  font-size: 16px; /* 16px or more stops iPhones from zooming in on focus */
+  font-size: 1rem; /* 16px or more stops iPhones from zooming in on focus */
   transition:
     border-color 150ms,
     box-shadow 150ms;
@@ -248,15 +252,15 @@ html[data-intro="landing"] .logo-intro {
 }
 
 /* The intro logo is the real logo at K times its size, so it can shrink exactly onto it.
-   Base sizes match <ParcelaLogo> on the login page: 13px / 32px mark on phones,
-   15px / 36px mark from the lg breakpoint; the gap is 12px (gap-3). */
+   Base sizes match <ParcelaLogo> on the login page: 0.8125rem / 2rem mark on phones,
+   0.9375rem / 2.25rem mark from the lg breakpoint; the gap is 0.75rem (gap-3). */
 .logo-intro-lockup {
-  --fs: 13px;
-  --mk: 32px;
+  --fs: 0.8125rem;
+  --mk: 2rem;
   --k: 2.1;
   display: inline-flex;
   align-items: center;
-  gap: calc(12px * var(--k));
+  gap: calc(0.75rem * var(--k));
   font-size: calc(var(--fs) * var(--k));
   color: var(--paper);
   transform-origin: top left;
@@ -264,8 +268,8 @@ html[data-intro="landing"] .logo-intro {
 }
 @media (min-width: 1024px) {
   .logo-intro-lockup {
-    --fs: 15px;
-    --mk: 36px;
+    --fs: 0.9375rem;
+    --mk: 2.25rem;
     --k: 2.6;
   }
 }
@@ -393,4 +397,30 @@ html[data-intro="play"] .site-lot {
   .dash-enter > * {
     animation: none;
   }
+}
+
+/* Satellite map (Leaflet). Lot codes show in a small tooltip while pointing at a lot. */
+.satellite-map.leaflet-container {
+  font-family: var(--font-sans);
+  background: var(--ink-2);
+}
+.satellite-map .leaflet-control-attribution {
+  font-size: 10px;
+  background: rgb(255 255 255 / 0.8);
+}
+.satellite-map:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.satellite-map .leaflet-tooltip.lot-tip {
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--ink);
+  color: #fff;
+  font: 500 0.75rem/1.2 var(--font-mono);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+}
+.satellite-map .leaflet-tooltip-top.lot-tip::before {
+  border-top-color: var(--ink);
 }

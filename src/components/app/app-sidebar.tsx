@@ -34,7 +34,7 @@ export function AppSidebar({ userMenu }: { userMenu: ReactNode }) {
           aria-label="Parcela dashboard"
         >
           <ParcelaLogo
-            className="text-[12px] text-white group-data-[collapsible=icon]:hidden"
+            className="text-[0.75rem] text-white group-data-[collapsible=icon]:hidden"
             markClassName="size-7"
           />
           <ParcelaMark className="hidden size-7 text-white group-data-[collapsible=icon]:block" />
@@ -44,7 +44,7 @@ export function AppSidebar({ userMenu }: { userMenu: ReactNode }) {
       <SidebarContent className="gap-1 px-2 pt-2">
         {NAV.map((section) => (
           <SidebarGroup key={section.label} className="py-1">
-            <SidebarGroupLabel className="h-7 font-mono text-[10px] tracking-[0.2em] text-grey uppercase">
+            <SidebarGroupLabel className="h-7 font-mono text-[0.625rem] tracking-[0.2em] text-grey uppercase">
               {section.label}
             </SidebarGroupLabel>
             <SidebarGroupContent>
@@ -80,7 +80,7 @@ function NavLink({ item, pathname }: { item: NavItem; pathname: string }) {
         isActive={active}
         tooltip={item.title}
         render={<Link href={item.href} onClick={() => setOpenMobile(false)} />}
-        className="nav-link h-9 gap-3 px-3 text-[13.5px] text-white/60 hover:bg-ink-2 hover:text-white data-active:bg-ink-2 data-active:text-white"
+        className="nav-link h-9 gap-3 px-3 text-[0.8438rem] text-white/60 hover:bg-ink-2 hover:text-white data-active:bg-ink-2 data-active:text-white"
       >
         <Icon className="transition-colors" />
         <span>{item.title}</span>
