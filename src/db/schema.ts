@@ -10,6 +10,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  date,
   index,
   integer,
   jsonb,
@@ -131,6 +132,9 @@ export const buyers = pgTable("buyers", {
 
 export const inquiryStatus = pgEnum("inquiry_status", ["NEW", "FOLLOWING_UP", "RESERVED", "LOST"]);
 
+// Where the client heard about Costa Preciosa. Empty = not asked.
+export const inquirySource = pgEnum("inquiry_source", ["WALK_IN", "REFERRAL", "FACEBOOK", "PHONE_CALL", "OTHER"]);
+
 export const inquiries = pgTable(
   "inquiries",
   {
@@ -142,11 +146,17 @@ export const inquiries = pgTable(
     clientName: text("client_name").notNull(),
     phone: text("phone"),
     status: inquiryStatus("status").notNull().default("NEW"),
+    source: inquirySource("source"),
+    // The day the agent plans to contact the client next (a calendar day in Manila).
+    followUpOn: date("follow_up_on", { mode: "string" }),
     notes: text("notes"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("inquiries_agent_status_idx").on(t.agentId, t.status)],
+  (t) => [
+    index("inquiries_agent_status_idx").on(t.agentId, t.status),
+    index("inquiries_follow_up_idx").on(t.followUpOn),
+  ],
 );
 
 // ─────────────────────────── Sales ───────────────────────────

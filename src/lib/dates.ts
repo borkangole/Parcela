@@ -1,0 +1,46 @@
+// Calendar days in Manila, as "YYYY-MM-DD" strings. Follow-ups are days, not moments,
+// so they're compared as text: "2026-11-30" < "2026-12-01".
+
+const TIME_ZONE = "Asia/Manila";
+
+/** Today in Manila, e.g. "2026-11-29". Work it out on the server and pass it down. */
+export function todayInManila(now = new Date()): string {
+  return now.toLocaleDateString("en-CA", { timeZone: TIME_ZONE }); // en-CA writes YYYY-MM-DD
+}
+
+export function addDays(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + n));
+  return t.toISOString().slice(0, 10);
+}
+
+/** Whole days from `from` to `to` (negative if `to` is earlier). */
+export function daysBetween(from: string, to: string): number {
+  const utc = (day: string) => {
+    const [y, m, d] = day.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((utc(to) - utc(from)) / 86_400_000);
+}
+
+/** "Sat, Nov 28" */
+export function formatDay(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-PH", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** "Today", "Tomorrow", "In 3 days", "Yesterday", "3 days late", or the date. */
+export function describeFollowUp(day: string, today: string): { text: string; late: boolean; due: boolean } {
+  const n = daysBetween(today, day);
+  if (n === 0) return { text: "Today", late: false, due: true };
+  if (n === 1) return { text: "Tomorrow", late: false, due: false };
+  if (n > 1 && n <= 6) return { text: `In ${n} days`, late: false, due: false };
+  if (n === -1) return { text: "Yesterday", late: true, due: true };
+  if (n < -1) return { text: `${-n} days late`, late: true, due: true };
+  return { text: formatDay(day), late: false, due: false };
+}

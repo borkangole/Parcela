@@ -10,7 +10,8 @@ import { STATUS_LABEL, StatusSwatch } from "@/components/lots/lot-status";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatLongDate, formatNumber, formatPeso, formatShortDate } from "@/lib/format";
 import { type LotStatus } from "@/components/lots/lot-status";
-import { getDueThisWeek, getLedger, getMonthlyTrend, getProjectLots } from "@/lib/queries/dashboard";
+import { todayInManila } from "@/lib/dates";
+import { getDueThisWeek, getFollowUpsDue, getLedger, getMonthlyTrend, getProjectLots } from "@/lib/queries/dashboard";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard | Parcela" };
@@ -27,11 +28,12 @@ const ORDER: LotStatus[] = ["SOLD", "RESERVED", "AVAILABLE", "UNAVAILABLE"];
 
 async function Dashboard() {
   await connection();
-  const [inventory, ledger, due, trend] = await Promise.all([
+  const [inventory, ledger, due, trend, followUps] = await Promise.all([
     getProjectLots(),
     getLedger(),
     getDueThisWeek(),
     getMonthlyTrend(),
+    getFollowUpsDue(todayInManila()),
   ]);
 
   if (!inventory) {
@@ -163,7 +165,7 @@ async function Dashboard() {
         </Panel>
 
         <Panel title="Needs attention" aside={<PanelLink href="/lots">Lots</PanelLink>}>
-          {onHold.length === 0 && ledger.pastDueAccounts === 0 ? (
+          {onHold.length === 0 && ledger.pastDueAccounts === 0 && followUps === 0 ? (
             <Empty>Nothing needs you right now.</Empty>
           ) : (
             <ul className="divide-y divide-border/70">
@@ -176,6 +178,19 @@ async function Dashboard() {
                       {ledger.pastDueAccounts === 1 ? "account" : "accounts"}
                     </p>
                     <p className="text-[0.8125rem] text-grey">Follow up before adding penalties.</p>
+                  </div>
+                </li>
+              )}
+              {followUps > 0 && (
+                <li className="flex items-start gap-3 py-3 text-[0.875rem]">
+                  <span className="mt-1.5 size-2 shrink-0 rounded-full bg-ink" aria-hidden />
+                  <div>
+                    <p className="font-medium text-ink">
+                      <Link href="/inquiries?show=due" className="underline-offset-4 hover:underline">
+                        {followUps} {followUps === 1 ? "client is" : "clients are"} due a follow-up
+                      </Link>
+                    </p>
+                    <p className="text-[0.8125rem] text-grey">Today or earlier. Agents see theirs on their phones.</p>
                   </div>
                 </li>
               )}

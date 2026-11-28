@@ -1,10 +1,10 @@
 // Numbers for the admin dashboard. Everything is calculated from the records,
 // never typed in: contract sales, cash collected, outstanding, past due.
 import "server-only";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { BLOCKS, MAP_PLACEMENT } from "@/data/costa-preciosa";
-import { blocks, lots, projects } from "@/db/schema";
+import { blocks, inquiries, lots, projects } from "@/db/schema";
 
 import type { LotStatus } from "@/components/lots/lot-status";
 export type { LotStatus };
@@ -172,4 +172,13 @@ export async function getMonthlyTrend(): Promise<MonthPoint[]> {
     collected: Number(r.collected),
     scheduled: Number(r.scheduled),
   }));
+}
+
+/** Open inquiries whose follow-up day is today or already past. */
+export async function getFollowUpsDue(today: string) {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(inquiries)
+    .where(and(inArray(inquiries.status, ["NEW", "FOLLOWING_UP"]), lte(inquiries.followUpOn, today)));
+  return row?.n ?? 0;
 }

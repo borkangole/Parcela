@@ -1,0 +1,159 @@
+"use client";
+
+// An agent's inquiries, on their phone: today's follow-ups first, then the rest.
+// One big button to log a new one. Tap a client to call, text, or update them.
+import { Phone, Plus } from "lucide-react";
+import { useState } from "react";
+import { FollowUp, InquirySheet, InquiryStatusBadge } from "@/components/inquiries/inquiry-sheet";
+import { Button } from "@/components/ui/button";
+import { isOpen } from "@/lib/inquiries";
+import type { InquiryRow, LotOption } from "@/lib/queries/inquiries";
+import type { AuditEvent } from "@/lib/queries/people";
+
+export function MyInquiries({
+  firstName,
+  inquiries,
+  events,
+  lots,
+  today,
+  startLotId,
+}: {
+  firstName: string;
+  inquiries: InquiryRow[];
+  events: AuditEvent[];
+  lots: LotOption[];
+  today: string;
+  startLotId?: string;
+}) {
+  const [open, setOpen] = useState<string | null>(startLotId ? "new" : null);
+  const [lotForNew, setLotForNew] = useState(startLotId);
+
+  const byFollowUp = (a: InquiryRow, b: InquiryRow) => (a.followUpOn ?? "9999").localeCompare(b.followUpOn ?? "9999");
+  const openOnes = inquiries.filter((r) => isOpen(r.status));
+  const due = openOnes.filter((r) => r.followUpOn && r.followUpOn <= today).sort(byFollowUp);
+  const later = openOnes.filter((r) => !r.followUpOn || r.followUpOn > today).sort(byFollowUp);
+  const reserved = inquiries.filter((r) => r.status === "RESERVED");
+  const lost = inquiries.filter((r) => r.status === "LOST");
+
+  const openRow = open && open !== "new" ? (inquiries.find((r) => r.id === open) ?? null) : null;
+
+  function close() {
+    setOpen(null);
+    setLotForNew(undefined);
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+  }
+
+  return (
+    <div className="dash-enter space-y-8">
+      <div>
+        <p className="font-mono text-[0.6875rem] tracking-[0.2em] text-grey uppercase">Hi, {firstName}</p>
+        <h1 className="mt-2 text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-ink">
+          {due.length === 0 ? "No follow-ups today" : `${due.length} to follow up today`}
+        </h1>
+        <p className="mt-1 text-[0.875rem] text-grey">
+          {openOnes.length} open {openOnes.length === 1 ? "inquiry" : "inquiries"}
+          {reserved.length ? ` · ${reserved.length} reserved` : ""}
+        </p>
+      </div>
+
+      <Button size="lg" className="h-12 w-full text-[0.9375rem]" onClick={() => setOpen("new")}>
+        <Plus />
+        New inquiry
+      </Button>
+
+      {inquiries.length === 0 ? (
+        <p className="rounded-lg bg-muted/60 px-5 py-8 text-center text-[0.875rem] text-grey">
+          When someone asks about a lot, log them here. Parcela reminds you when to follow up.
+        </p>
+      ) : null}
+
+      <Group title="Follow up today" items={due} today={today} onOpen={setOpen} />
+      <Group title="Coming up" items={later} today={today} onOpen={setOpen} />
+      <Group title="Reserved" items={reserved} today={today} onOpen={setOpen} />
+      {lost.length ? (
+        <details className="group">
+          <summary className="cursor-pointer list-none text-[0.875rem] font-semibold text-ink">
+            Lost <span className="font-normal text-grey">({lost.length})</span>
+            <span className="ml-2 text-[0.8125rem] font-normal text-grey group-open:hidden">Show</span>
+          </summary>
+          <div className="mt-3">
+            <Cards items={lost} today={today} onOpen={setOpen} />
+          </div>
+        </details>
+      ) : null}
+
+      <InquirySheet
+        side="bottom"
+        mode={open === "new" ? "new" : open ? "edit" : "closed"}
+        inquiry={openRow}
+        events={openRow ? events.filter((e) => e.entityId === openRow.id) : []}
+        lots={lots}
+        today={today}
+        defaultLotId={lotForNew}
+        onClose={close}
+        onCreated={(id) => setOpen(id)}
+      />
+    </div>
+  );
+}
+
+function Group({
+  title,
+  items,
+  today,
+  onOpen,
+}: {
+  title: string;
+  items: InquiryRow[];
+  today: string;
+  onOpen: (id: string) => void;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <section>
+      <h2 className="mb-3 text-[0.875rem] font-semibold text-ink">
+        {title} <span className="font-normal text-grey">({items.length})</span>
+      </h2>
+      <Cards items={items} today={today} onOpen={onOpen} />
+    </section>
+  );
+}
+
+function Cards({ items, today, onOpen }: { items: InquiryRow[]; today: string; onOpen: (id: string) => void }) {
+  return (
+    <ul className="space-y-2">
+      {items.map((r) => {
+        const tel = r.phone?.replace(/[^\d+]/g, "");
+        return (
+          <li key={r.id} className="flex items-stretch overflow-hidden rounded-lg border border-border/80 bg-card">
+            <button
+              type="button"
+              onClick={() => onOpen(r.id)}
+              className="min-w-0 flex-1 px-4 py-3 text-left transition-colors outline-none active:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            >
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="truncate text-[0.9375rem] font-semibold text-ink">{r.clientName}</p>
+                <span className="shrink-0 text-[0.8125rem]">
+                  {isOpen(r.status) ? <FollowUp inquiry={r} today={today} /> : <InquiryStatusBadge status={r.status} />}
+                </span>
+              </div>
+              <p className="mt-0.5 truncate text-[0.8125rem] text-grey">
+                {r.lotCode ? `Lot ${r.lotCode}` : "No lot yet"}
+                {r.notes ? ` · ${r.notes}` : ""}
+              </p>
+            </button>
+            {tel ? (
+              <a
+                href={`tel:${tel}`}
+                aria-label={`Call ${r.clientName}`}
+                className="flex w-14 shrink-0 items-center justify-center border-l border-border/80 text-ink transition-colors active:bg-muted/60"
+              >
+                <Phone className="size-[1.125rem]" />
+              </a>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

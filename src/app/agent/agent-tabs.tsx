@@ -1,0 +1,43 @@
+"use client";
+
+// The two tabs at the bottom of an agent's phone: their inquiries, and the available lots.
+import { LandPlot, MessageSquareText } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
+
+const TABS = [
+  { href: "/agent", label: "Inquiries", icon: MessageSquareText },
+  { href: "/agent/lots", label: "Lots", icon: LandPlot },
+];
+
+export function AgentTabs() {
+  const pathname = usePathname();
+  return (
+    <nav
+      aria-label="Agent"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-border/80 bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+    >
+      <ul className="mx-auto grid max-w-xl grid-cols-2">
+        {TABS.map((t) => {
+          const active = pathname === t.href;
+          return (
+            <li key={t.href}>
+              <Link
+                href={t.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex h-16 flex-col items-center justify-center gap-1 text-[0.75rem] font-medium transition-colors",
+                  active ? "text-ink" : "text-grey hover:text-ink",
+                )}
+              >
+                <t.icon className={cn("size-5", active && "text-cherry")} strokeWidth={active ? 2.2 : 1.8} />
+                {t.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
