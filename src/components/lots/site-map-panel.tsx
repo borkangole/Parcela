@@ -1,16 +1,17 @@
 "use client";
 
 // The Site map panel: the surveyor's plan, or the same lots on satellite imagery.
-// Small and read-only on the dashboard; large and clickable on the Lots page, where it opens
-// on satellite with every subdivision in view.
+// Large and clickable on the Lots page, where it opens on satellite with every subdivision in
+// view. The dashboard uses AllSitesMapPanel: every subdivision, read-only.
 import { ArrowUpRight, Map as MapIcon, Satellite } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { planFor } from "@/data/projects";
+import { overviewPlan, overviewSites, planFor } from "@/data/projects";
 import type { Placement } from "@/lib/geo";
 import { cn } from "@/lib/utils";
-import { type Lot, type MapSelection, type MapSite, SiteMap } from "./site-map";
+import { type Lot, type MapCaption, type MapSelection, type MapSite, SiteMap } from "./site-map";
 
 // Leaflet needs the browser, and only people who open Satellite should download it.
 const SatelliteMap = dynamic(() => import("./satellite-map").then((m) => m.SatelliteMap), {
@@ -58,6 +59,78 @@ export function SiteMapPanel({
   if (!plan) return null;
 
   return (
+    <PanelShell view={view} setView={setView} aside={aside}>
+      {view === "plan" ? (
+        <SiteMap key={plan.slug} plan={plan} lots={lots} size={size} {...selection} />
+      ) : (
+        // Keyed by the sites drawn: with one site, switching projects starts a fresh map on the
+        // new one; with all of them, the same map stays and flies to the new project.
+        <SatelliteMap
+          key={shown.map((s) => s.slug).join()}
+          sites={shown}
+          current={plan.slug}
+          overview={overview && shown.length > 1}
+          onSite={onSite}
+          size={size}
+          {...selection}
+        />
+      )}
+    </PanelShell>
+  );
+}
+
+/**
+ * Every subdivision on one map: the plans drawn together (side by side, at the same
+ * scale, both facing north), or all the sites on satellite. Clicking a lot opens it on the
+ * Lots page. For the dashboard.
+ */
+export function AllSitesMapPanel({ sites, size = "large" }: { sites: MapSite[]; size?: "compact" | "large" }) {
+  const [view, setView] = useState<View>("plan");
+  const { plan, lots, captions } = useMemo(() => {
+    const bySlug = new Map(sites.map((s) => [s.slug, s]));
+    const captions: MapCaption[] = overviewSites().map(({ plan, place }) => {
+      const site = bySlug.get(plan.slug);
+      const all = site?.lots ?? [];
+      const sold = all.filter((l) => l.status === "SOLD").length;
+      const free = all.filter((l) => l.status === "AVAILABLE").length;
+      return {
+        at: place.caption,
+        align: place.align,
+        title: site?.name ?? plan.name,
+        meta: `${all.length} lots · ${sold} sold · ${free} available`,
+      };
+    });
+    return { plan: overviewPlan(), lots: sites.flatMap((s) => s.lots), captions };
+  }, [sites]);
+
+  // A lot opens on the Lots page, in its own subdivision (/lots/open switches the project).
+  const router = useRouter();
+  const open = (code: string) => router.push(`/lots/open?lot=${encodeURIComponent(code)}`);
+
+  return (
+    <PanelShell view={view} setView={setView} aside={<span className="text-[0.8125rem] text-grey">Click a lot to open it</span>}>
+      {view === "plan" ? (
+        <SiteMap plan={plan} lots={lots} size={size} captions={captions} onSelect={open} />
+      ) : (
+        <SatelliteMap sites={sites} current="" overview size={size} onSite={(_, lot) => lot && open(lot)} />
+      )}
+    </PanelShell>
+  );
+}
+
+/** The panel around a map: its title, the Plan / Satellite switch, and a link or note at the right. */
+function PanelShell({
+  view,
+  setView,
+  aside,
+  children,
+}: {
+  view: View;
+  setView: (v: View) => void;
+  aside?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
     <section className="min-w-0 rounded-lg border border-border/80 bg-card p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-4">
@@ -86,21 +159,7 @@ export function SiteMapPanel({
         )}
       </div>
 
-      {view === "plan" ? (
-        <SiteMap key={plan.slug} plan={plan} lots={lots} size={size} {...selection} />
-      ) : (
-        // Keyed by the sites drawn: with one site, switching projects starts a fresh map on the
-        // new one; with all of them, the same map stays and flies to the new project.
-        <SatelliteMap
-          key={shown.map((s) => s.slug).join()}
-          sites={shown}
-          current={plan.slug}
-          overview={overview && shown.length > 1}
-          onSite={onSite}
-          size={size}
-          {...selection}
-        />
-      )}
+      {children}
     </section>
   );
 }

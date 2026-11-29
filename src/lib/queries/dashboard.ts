@@ -42,8 +42,10 @@ export async function getProjectLots(project: ProjectRef | null) {
  * - collected:     verified, non-voided payments on those contracts
  * - outstanding:   contractSales - collected
  * - pastDue:       per contract, what was due before today minus what was paid (never below 0)
+ * For one subdivision, or every one when projectId is left out.
  */
-export async function getLedger(projectId: string) {
+export async function getLedger(projectId?: string | null) {
+  const inProject = projectId ? sql`and l.project_id = ${projectId}` : sql``;
   const result = await db.execute<{
     contracts: string;
     contract_sales: string;
@@ -54,7 +56,7 @@ export async function getLedger(projectId: string) {
   }>(sql`
     with open_contracts as (
       select c.id, c.total_price from contracts c join lots l on l.id = c.lot_id
-      where c.status <> 'CANCELLED' and l.project_id = ${projectId}
+      where c.status <> 'CANCELLED' ${inProject}
     ),
     paid as (
       select p.contract_id, sum(p.amount) as amount
@@ -107,8 +109,10 @@ export type MonthPoint = { month: string; sales: number; contracts: number; coll
  * - sales / contracts: value and number of contracts signed that month (not cancelled)
  * - collected:         verified, non-voided payments received that month
  * - scheduled:         installments that fell due that month
+ * For one subdivision, or every one when projectId is left out.
  */
-export async function getMonthlyTrend(projectId: string): Promise<MonthPoint[]> {
+export async function getMonthlyTrend(projectId?: string | null): Promise<MonthPoint[]> {
+  const inProject = projectId ? sql`and l.project_id = ${projectId}` : sql``;
   const result = await db.execute<{
     month: string;
     sales: string;
@@ -125,7 +129,7 @@ export async function getMonthlyTrend(projectId: string): Promise<MonthPoint[]> 
     ),
     k as (
       select c.* from contracts c join lots l on l.id = c.lot_id
-      where c.status <> 'CANCELLED' and l.project_id = ${projectId}
+      where c.status <> 'CANCELLED' ${inProject}
     ),
     s as (
       select date_trunc('month', reserved_at at time zone 'Asia/Manila') as m, sum(total_price) as v, count(*) as n
@@ -167,14 +171,15 @@ export async function getFollowUpsDue(today: string) {
   return row?.n ?? 0;
 }
 
-/** Reservations whose hold date has passed without the contract moving on. */
-export async function getLapsedReservations(today: string, projectId: string) {
+/** Reservations whose hold date has passed without the contract moving on (one subdivision, or all). */
+export async function getLapsedReservations(today: string, projectId?: string | null) {
+  const inProject = projectId ? sql`and l.project_id = ${projectId}` : sql``;
   const result = await db.execute<{ id: string; contract_no: string; lot: string; buyer: string; until: Date }>(sql`
     select c.id, c.contract_no, l.code as lot, b.full_name as buyer, c.reservation_expires_at as until
     from contracts c
     join lots l on l.id = c.lot_id
     join buyers b on b.id = c.buyer_id
-    where c.status = 'RESERVED' and l.project_id = ${projectId}
+    where c.status = 'RESERVED' ${inProject}
       and c.reservation_expires_at < (${today}::date)::timestamp at time zone 'Asia/Manila'
     order by c.reservation_expires_at
   `);

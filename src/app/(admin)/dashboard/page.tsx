@@ -5,14 +5,14 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { PageTitle } from "@/components/app/page-header";
 import { CollectionsLineChart, SalesBarChart } from "@/components/charts/trend-charts";
-import { SiteMapPanel } from "@/components/lots/site-map-panel";
+import type { MapSite } from "@/components/lots/site-map";
+import { AllSitesMapPanel } from "@/components/lots/site-map-panel";
 import { STATUS_LABEL, StatusSwatch } from "@/components/lots/lot-status";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatLongDate, formatNumber, formatPeso, formatShortDate } from "@/lib/format";
 import { type LotStatus } from "@/components/lots/lot-status";
 import { formatDay, todayInManila } from "@/lib/dates";
-import { shortLotCode } from "@/data/projects";
-import { getCurrentProject } from "@/lib/project";
+import { getProjects } from "@/lib/project";
 import { getUpcomingDue } from "@/lib/queries/contracts";
 import {
   getFollowUpsDue,
@@ -39,8 +39,10 @@ const ORDER: LotStatus[] = ["SOLD", "RESERVED", "AVAILABLE", "UNAVAILABLE"];
 async function Dashboard() {
   await connection();
   const today = todayInManila();
-  const project = await getCurrentProject();
-  if (!project) {
+  // Every subdivision at once: the dashboard doesn't follow the project switcher.
+  const projects = await getProjects();
+  const inventories = (await Promise.all(projects.map((p) => getProjectLots(p)))).filter((i) => i !== null);
+  if (!inventories.length) {
     return (
       <Panel title="No project yet">
         <p className="text-[0.875rem] text-grey">
@@ -49,51 +51,34 @@ async function Dashboard() {
       </Panel>
     );
   }
-  const [inventory, ledger, due, trend, followUps, lapsed] = await Promise.all([
-    getProjectLots(project),
-    getLedger(project.id),
-    getUpcomingDue(project.id, 7),
-    getMonthlyTrend(project.id),
+  const [ledger, due, trend, followUps, lapsed] = await Promise.all([
+    getLedger(),
+    getUpcomingDue(null, 7),
+    getMonthlyTrend(),
     getFollowUpsDue(today),
-    getLapsedReservations(today, project.id),
+    getLapsedReservations(today),
   ]);
 
-  if (!inventory) {
-    return (
-      <Panel title="No project yet">
-        <p className="text-[0.875rem] text-grey">
-          The database has no project. Run <code className="text-ink">npm run db:seed</code> to load Costa Preciosa.
-        </p>
-      </Panel>
-    );
-  }
-
-  const { counts, total } = inventory;
-  const onHold = inventory.lots.filter((l) => l.status === "UNAVAILABLE");
+  const counts: Record<LotStatus, number> = { AVAILABLE: 0, RESERVED: 0, SOLD: 0, UNAVAILABLE: 0 };
+  for (const i of inventories) for (const s of ORDER) counts[s] += i.counts[s];
+  const total = inventories.reduce((n, i) => n + i.total, 0);
+  const sites: MapSite[] = inventories.map((i) => ({ slug: i.project.slug, name: i.project.name, placement: i.placement, lots: i.lots }));
+  const onHold = inventories.flatMap((i) => i.lots.filter((l) => l.status === "UNAVAILABLE").map((l) => ({ ...l, site: i.project.name })));
   const sold = counts.SOLD;
   const soldShare = total ? Math.round((sold / total) * 100) : 0;
   const salesYear = trend.reduce((n, m) => n + m.sales, 0);
   const collectedYear = trend.reduce((n, m) => n + m.collected, 0);
   const collectedShare = ledger.contractSales ? Math.round((ledger.collected / ledger.contractSales) * 100) : 0;
+  const several = inventories.length > 1;
 
   return (
     <div className="dash-enter space-y-6">
-      <PageTitle eyebrow="Dashboard" title={inventory.project.name}>
-        {formatLongDate(new Date())} · {total} saleable lots in {project.plan.blocks.length} blocks
+      <PageTitle eyebrow="Dashboard" title={several ? "All subdivisions" : inventories[0].project.name}>
+        {formatLongDate(new Date())} · {total} saleable lots
+        {several ? ` in ${inventories.length} subdivisions: ${inventories.map((i) => i.project.name).join(" and ")}` : ""}
       </PageTitle>
 
-      {/* Row 1: sales trend, and a small map of the lots (the full map lives on the Lots page) */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Panel
-          title="Sales per month"
-          aside={<span className="text-[0.8125rem] text-grey tabular-nums">{formatPeso(salesYear)} in 12 months</span>}
-        >
-          <SalesBarChart data={trend} />
-        </Panel>
-        <SiteMapPanel lots={inventory.lots} placement={inventory.placement} project={project.slug} />
-      </div>
-
-      {/* Row 2: the money ledger */}
+      {/* Row 1: the money ledger */}
       <section aria-label="Money" className="grid grid-cols-1 overflow-hidden rounded-lg border border-border/80 bg-card sm:grid-cols-2 lg:grid-cols-4">
         <Figure label="Contract sales" value={formatPeso(ledger.contractSales)}>
           {ledger.contracts === 0 ? "No contracts yet" : `${ledger.contracts} active ${ledger.contracts === 1 ? "contract" : "contracts"}`}
@@ -111,14 +96,24 @@ async function Dashboard() {
         </Figure>
       </section>
 
-      {/* Row 3: collections, and the inventory they come from */}
+      {/* Row 2: sales and collections over the year */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Panel
+          title="Sales per month"
+          aside={<span className="text-[0.8125rem] text-grey tabular-nums">{formatPeso(salesYear)} in 12 months</span>}
+        >
+          <SalesBarChart data={trend} />
+        </Panel>
         <Panel
           title="Collections"
           aside={<span className="text-[0.8125rem] text-grey tabular-nums">{formatPeso(collectedYear)} collected in 12 months</span>}
         >
           <CollectionsLineChart data={trend} />
         </Panel>
+      </div>
+
+      {/* Row 3: the lots, what's due, and what needs doing */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Panel title="Inventory">
           <p className="text-[2.75rem] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">
             {sold}
@@ -128,24 +123,7 @@ async function Dashboard() {
             {sold === 0 ? "No lots sold yet." : `${soldShare}% of saleable lots are sold.`}
           </p>
 
-          {/* One bar, split by status */}
-          <div className="mt-6 flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
-            {ORDER.map((s) =>
-              counts[s] ? (
-                <span
-                  key={s}
-                  style={{ width: `${(counts[s] / total) * 100}%` }}
-                  className={cn(
-                    "h-full",
-                    s === "SOLD" && "bg-cherry",
-                    s === "RESERVED" && "bg-ink",
-                    s === "AVAILABLE" && "bg-silver",
-                    s === "UNAVAILABLE" && "lot-hatch",
-                  )}
-                />
-              ) : null,
-            )}
-          </div>
+          <StatusBar counts={counts} total={total} className="mt-6 h-2" />
 
           <dl className="mt-6 divide-y divide-border/70">
             {ORDER.map((s) => (
@@ -158,11 +136,25 @@ async function Dashboard() {
               </div>
             ))}
           </dl>
-        </Panel>
-      </div>
 
-      {/* Row 4: what needs doing */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {/* Each subdivision on its own line */}
+          {several ? (
+            <div className="mt-6 space-y-4 border-t border-border/70 pt-5">
+              {inventories.map((i) => (
+                <div key={i.project.slug}>
+                  <div className="mb-2 flex items-baseline justify-between gap-3 text-[0.8125rem]">
+                    <span className="truncate font-medium text-ink">{i.project.name}</span>
+                    <span className="shrink-0 text-grey tabular-nums">
+                      {i.counts.SOLD} / {i.total} sold · {i.counts.AVAILABLE} available
+                    </span>
+                  </div>
+                  <StatusBar counts={i.counts} total={i.total} className="h-1.5" />
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </Panel>
+
         <Panel title="Due in the next 7 days" aside={<PanelLink href="/payments">Payments</PanelLink>}>
           {due.length === 0 ? (
             <Empty>Nothing unpaid falls due this week.</Empty>
@@ -238,13 +230,13 @@ async function Dashboard() {
                   <StatusSwatch status="UNAVAILABLE" className="mt-1" />
                   <div>
                     <p className="font-medium text-ink">
-                      <Link href={`/lots?lot=${shortLotCode(l.code)}`} className="underline-offset-4 hover:underline">
+                      <a href={`/lots/open?lot=${encodeURIComponent(l.code)}`} className="underline-offset-4 hover:underline">
                         Lot {l.code}
-                      </Link>{" "}
+                      </a>{" "}
                       is on hold
                       <span className="font-normal text-grey">
                         {" "}
-                        · Block {l.block} · {formatNumber(l.area)} sq.m.
+                        · {l.site} · Block {l.block} · {formatNumber(l.area)} sq.m.
                       </span>
                     </p>
                     {l.notes ? <p className="text-[0.8125rem] text-grey">{l.notes}</p> : null}
@@ -255,6 +247,32 @@ async function Dashboard() {
           )}
         </Panel>
       </div>
+
+      {/* Row 4: every subdivision on one map */}
+      <AllSitesMapPanel sites={sites} />
+    </div>
+  );
+}
+
+/** One bar split by lot status: sold, reserved, available, on hold. */
+function StatusBar({ counts, total, className }: { counts: Record<LotStatus, number>; total: number; className?: string }) {
+  return (
+    <div className={cn("flex overflow-hidden rounded-full bg-muted", className)} aria-hidden>
+      {ORDER.map((s) =>
+        counts[s] ? (
+          <span
+            key={s}
+            style={{ width: `${(counts[s] / total) * 100}%` }}
+            className={cn(
+              "h-full",
+              s === "SOLD" && "bg-cherry",
+              s === "RESERVED" && "bg-ink",
+              s === "AVAILABLE" && "bg-silver",
+              s === "UNAVAILABLE" && "lot-hatch",
+            )}
+          />
+        ) : null,
+      )}
     </div>
   );
 }

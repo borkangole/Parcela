@@ -38,6 +38,9 @@ const OTHER_NAME: Record<NonNullable<MapShape["kind"]>, string> = {
 /** The map's height, shared by the plan and satellite views. */
 export const MAP_HEIGHT = { compact: "h-[20rem]", large: "h-[26rem] sm:h-[34rem]" } as const;
 
+/** A name written on the map, for a drawing of several sites. */
+export type MapCaption = { at: [number, number]; align: "start" | "end"; title: string; meta?: string };
+
 export type MapSelection = {
   /** The lot that's open, drawn with a heavy outline. */
   selected?: string | null;
@@ -54,7 +57,8 @@ export function SiteMap({
   onSelect,
   dimmed,
   size = "compact",
-}: { plan: ProjectPlan; lots: Lot[]; size?: "compact" | "large" } & MapSelection) {
+  captions,
+}: { plan: ProjectPlan; lots: Lot[]; size?: "compact" | "large"; captions?: MapCaption[] } & MapSelection) {
   const { lots: LOT_SHAPES, others: OTHER_SHAPES, size: MAP_SIZE } = plan.map;
   const byCode = new Map(lots.map((l) => [l.code, l]));
   const selectedShape = selected ? LOT_SHAPES.find((s) => s.code === selected) : undefined;
@@ -259,6 +263,20 @@ export function SiteMap({
               </g>
             );
           })}
+
+          {/* Site names, in the open ground beside each site */}
+          {captions?.map((c) => (
+            <g key={c.title} textAnchor={c.align} className="pointer-events-none font-mono uppercase">
+              <text x={c.at[0]} y={c.at[1]} className="fill-ink text-[4.4px] font-medium tracking-[0.16em]">
+                {c.title}
+              </text>
+              {c.meta ? (
+                <text x={c.at[0]} y={c.at[1] + 7} className="fill-grey text-[3.4px] tracking-[0.12em]">
+                  {c.meta}
+                </text>
+              ) : null}
+            </g>
+          ))}
 
           {/* The open lot, outlined on top of its neighbours */}
           {selectedShape ? (

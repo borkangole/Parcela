@@ -7,19 +7,13 @@
 // Public facts only (lot codes, blocks, areas). No sale status is shown before login.
 import { useMemo, useState } from "react";
 import type { ProjectPlan } from "@/data/plan-types";
-import { PLANS } from "@/data/projects";
+import { OVERVIEW_SIZE, overviewSites } from "@/data/projects";
 import { cn } from "@/lib/utils";
 
 const fmt = new Intl.NumberFormat("en-PH");
 
-// Where each plan sits in the picture (metres), and where its name goes. Worked out so the two
-// shapes interlock along their long diagonal edges, at least 14 m apart, filling the frame.
-// A new subdivision needs a place here to appear on the login screen.
-const LAYOUT: Record<string, { at: [number, number]; caption: [number, number]; align: "start" | "end" }> = {
-  "costa-preciosa": { at: [0, 0], caption: [2, 104], align: "start" },
-  "san-miguel-3668": { at: [136, 28], caption: [344.5, 8], align: "end" },
-};
-const FRAME = { x: -4, y: -4, width: 352.5, height: 228.14 };
+// The plans' places in the picture come from OVERVIEW_LAYOUT (src/data/projects.ts).
+const FRAME = { x: -4, y: -4, width: OVERVIEW_SIZE.width + 8, height: OVERVIEW_SIZE.height + 8 };
 
 type Site = { plan: ProjectPlan; n: number; at: [number, number]; caption: [number, number]; align: "start" | "end"; count: number; area: number };
 type Hovered = { code: string; block: string; area: number; site: string } | null;
@@ -30,9 +24,7 @@ export function SiteShowcase() {
   const { sites, info, totals } = useMemo(() => {
     const info = new Map<string, { block: string; area: number; site: string }>();
     const sites: Site[] = [];
-    for (const plan of PLANS) {
-      const place = LAYOUT[plan.slug];
-      if (!place) continue;
+    for (const { plan, place } of overviewSites()) {
       let count = 0;
       let area = 0;
       for (const b of plan.blocks)

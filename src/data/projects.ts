@@ -6,7 +6,7 @@
 // src/data/<name>.ts, add it below, then run `npm run db:seed`.
 import * as costaMap from "./costa-preciosa-map";
 import * as costa from "./costa-preciosa";
-import type { ProjectPlan } from "./plan-types";
+import type { MapShape, ProjectPlan } from "./plan-types";
 import * as sanMiguelMap from "./san-miguel-map";
 import * as sanMiguel from "./san-miguel";
 
@@ -69,4 +69,59 @@ export function planOrder(plan: ProjectPlan): Map<string, number> {
   const order = new Map<string, number>();
   plan.blocks.forEach((b, bi) => b.lots.forEach((l, li) => order.set(l.code, bi * 1000 + li)));
   return order;
+}
+
+// ── Every subdivision in one drawing (the login screen, and the dashboard's map) ──
+//
+// The sites are 2.4 km apart on the ground, so this isn't a map of where they are: it puts the
+// plans side by side, at the same scale and both facing north, so both read at a good size.
+// Placed so the two shapes interlock along their long diagonal edges, at least 14 m apart.
+// A new subdivision needs a place here to appear in the drawing.
+
+export type OverviewPlace = {
+  /** Where the plan's top-left corner goes, in metres. */
+  at: [number, number];
+  /** Where the site's name goes, and which way it runs from there. */
+  caption: [number, number];
+  align: "start" | "end";
+};
+
+export const OVERVIEW_LAYOUT: Record<string, OverviewPlace> = {
+  "costa-preciosa": { at: [0, 0], caption: [2, 104], align: "start" },
+  "san-miguel-3668": { at: [136, 28], caption: [344.5, 8], align: "end" },
+};
+export const OVERVIEW_SIZE = { width: 344.5, height: 220.14 } as const;
+
+/** The plans with a place in the overview, in order, with their places. */
+export function overviewSites(): { plan: ProjectPlan; place: OverviewPlace }[] {
+  return PLANS.flatMap((plan) => {
+    const place = OVERVIEW_LAYOUT[plan.slug];
+    return place ? [{ plan, place }] : [];
+  });
+}
+
+/** Every plan in the overview merged into one, its shapes moved to their places. */
+export function overviewPlan(): ProjectPlan {
+  const sites = overviewSites();
+  const move = (shape: MapShape, [dx, dy]: [number, number]): MapShape => ({
+    ...shape,
+    label: [shape.label[0] + dx, shape.label[1] + dy],
+    // Plans are drawn with M, L and Z only: every number pair is a point.
+    path: shape.path.replace(/(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)?)/g, (_, x, y) =>
+      `${(Number(x) + dx).toFixed(2)} ${(Number(y) + dy).toFixed(2)}`,
+    ),
+  });
+  const first = sites[0].plan;
+  return {
+    ...first,
+    slug: "overview",
+    name: sites.map((s) => s.plan.name).join(" and "),
+    blocks: sites.flatMap((s) => s.plan.blocks),
+    others: sites.flatMap((s) => s.plan.others),
+    map: {
+      size: OVERVIEW_SIZE,
+      lots: sites.flatMap((s) => s.plan.map.lots.map((l) => move(l, s.place.at))),
+      others: sites.flatMap((s) => s.plan.map.others.map((o) => move(o, s.place.at))),
+    },
+  };
 }

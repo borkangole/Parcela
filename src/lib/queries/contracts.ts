@@ -328,10 +328,10 @@ export async function suggestReceiptNo(): Promise<string> {
 }
 
 /** Scheduled amounts still unpaid that fall due in the next `days` days, soonest first. */
-export async function getUpcomingDue(projectId: string, days = 7, limit = 6) {
+export async function getUpcomingDue(projectId?: string | null, days = 7, limit = 6) {
   const today = todayInManila();
   const until = addDays(today, days);
-  const open = (await getContracts({ projectId })).filter((c) => c.status !== "CANCELLED" && c.status !== "COMPLETED");
+  const open = (await getContracts({ projectId: projectId ?? undefined })).filter((c) => c.status !== "CANCELLED" && c.status !== "COMPLETED");
   return open
     .flatMap((c) =>
       c.lines
