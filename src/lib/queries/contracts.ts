@@ -1,21 +1,33 @@
 // Data for the Contracts and Buyers pages.
 import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { agents, blocks, buyers, contracts, installments, lots, payments } from "@/db/schema";
+import { agents, blocks, buyers, contracts, installments, lots, payments, user } from "@/db/schema";
 import { type AllocatedLine, allocate, type ContractStatus, labelLines, type TaxParty } from "@/lib/contracts";
-import { dateToDay, todayInManila } from "@/lib/dates";
+import { addDays, dateToDay, todayInManila } from "@/lib/dates";
 import type { ScheduleKind } from "@/lib/schedule";
 
 const cents = (s: string | number | null) => Math.round(Number(s ?? 0) * 100);
 
-/** Verified, non-voided payments per contract, in centavos. */
+/** Verified, non-voided payments per contract, in centavos. Only these count. */
 async function paidByContract(ids: string[]) {
   if (ids.length === 0) return new Map<string, number>();
   const rows = await db
     .select({ contractId: payments.contractId, total: sql<string>`sum(${payments.amount})` })
     .from(payments)
     .where(and(inArray(payments.contractId, ids), isNotNull(payments.verifiedAt), isNull(payments.voidedAt)))
+    .groupBy(payments.contractId);
+  return new Map(rows.map((r) => [r.contractId, cents(r.total)]));
+}
+
+/** Recorded but not yet verified (and not voided), per contract, in centavos. */
+async function pendingByContract(ids: string[]) {
+  if (ids.length === 0) return new Map<string, number>();
+  const rows = await db
+    .select({ contractId: payments.contractId, total: sql<string>`sum(${payments.amount})` })
+    .from(payments)
+    .where(and(inArray(payments.contractId, ids), isNull(payments.verifiedAt), isNull(payments.voidedAt)))
     .groupBy(payments.contractId);
   return new Map(rows.map((r) => [r.contractId, cents(r.total)]));
 }
@@ -48,8 +60,13 @@ export type ContractRow = {
   price: number; // centavos
   total: number; // everything scheduled, centavos
   paid: number;
+  pending: number; // recorded, waiting to be verified
   late: number; // overdue and unpaid
+  lateSince: string | null; // due day of the oldest late amount
+  penaltyRate: number; // % a month
   next: { label: string; dueOn: string; amount: number } | null;
+  /** Every scheduled amount, with what's covered. */
+  lines: AllocatedLine[];
   reservedOn: string;
   reservationExpiresOn: string | null;
 };
@@ -66,6 +83,7 @@ export async function getContracts(): Promise<ContractRow[]> {
       lotCode: lots.code,
       agentName: agents.fullName,
       price: contracts.totalPrice,
+      penaltyRate: contracts.penaltyRate,
       reservedAt: contracts.reservedAt,
       reservationExpiresAt: contracts.reservationExpiresAt,
     })
@@ -76,7 +94,7 @@ export async function getContracts(): Promise<ContractRow[]> {
     .orderBy(desc(contracts.reservedAt));
 
   const ids = rows.map((r) => r.id);
-  const [paid, lines] = await Promise.all([paidByContract(ids), linesByContract(ids)]);
+  const [paid, pending, lines] = await Promise.all([paidByContract(ids), pendingByContract(ids), linesByContract(ids)]);
   const today = todayInManila();
 
   return rows.map((r) => {
@@ -96,7 +114,11 @@ export async function getContracts(): Promise<ContractRow[]> {
       price: cents(r.price),
       total: alloc.reduce((s, l) => s + l.amount, 0),
       paid: paid.get(r.id) ?? 0,
+      pending: pending.get(r.id) ?? 0,
       late: open ? alloc.filter((l) => l.state === "LATE").reduce((s, l) => s + l.amount - l.paid, 0) : 0,
+      lateSince: open ? (alloc.find((l) => l.state === "LATE")?.dueOn ?? null) : null,
+      penaltyRate: Number(r.penaltyRate),
+      lines: alloc,
       next: next ? { label: next.label, dueOn: next.dueOn, amount: next.amount - next.paid } : null,
       reservedOn: dateToDay(r.reservedAt),
       reservationExpiresOn: r.reservationExpiresAt ? dateToDay(r.reservationExpiresAt) : null,
@@ -117,7 +139,12 @@ export async function getContract(id: string) {
     .where(eq(contracts.id, id));
   if (!row) return null;
 
-  const [paid, lines] = await Promise.all([paidByContract([id]), linesByContract([id])]);
+  const [paid, pending, lines, paymentRows] = await Promise.all([
+    paidByContract([id]),
+    pendingByContract([id]),
+    linesByContract([id]),
+    getPayments({ contractId: id }),
+  ]);
   const today = todayInManila();
   const schedule: AllocatedLine[] = allocate(labelLines(lines.get(id) ?? []), paid.get(id) ?? 0, today);
   const c = row.contract;
@@ -158,6 +185,8 @@ export async function getContract(id: string) {
     agent: row.agent ? { id: row.agent.id, fullName: row.agent.fullName } : null,
     schedule,
     paid: paid.get(id) ?? 0,
+    pending: pending.get(id) ?? 0,
+    payments: paymentRows,
     today,
   };
 }
@@ -198,4 +227,115 @@ export async function getBuyers(): Promise<BuyerRow[]> {
       .map((d) => ({ id: d.id, contractNo: d.contractNo, lotCode: d.lotCode, status: d.status })),
     createdAt: b.createdAt.toISOString(),
   }));
+}
+
+// ─────────────────────────── Payments ───────────────────────────
+
+export type PaymentStatus = "PENDING" | "VERIFIED" | "VOID";
+
+export type PaymentRow = {
+  id: string;
+  contractId: string;
+  contractNo: string;
+  lotCode: string;
+  buyerName: string;
+  receiptNo: string;
+  amount: number; // centavos
+  method: "CASH" | "BANK_TRANSFER" | "GCASH" | "CHECK" | "OTHER";
+  referenceNo: string | null;
+  paidOn: string; // YYYY-MM-DD
+  notes: string | null;
+  status: PaymentStatus;
+  recordedBy: string | null;
+  recordedById: string | null;
+  recordedAt: string;
+  verifiedBy: string | null;
+  verifiedAt: string | null;
+  voidedBy: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+};
+
+/** Payments, newest first: all of them, or one contract's. */
+export async function getPayments(filter: { contractId?: string } = {}): Promise<PaymentRow[]> {
+  const recorder = alias(user, "recorder");
+  const verifier = alias(user, "verifier");
+  const voider = alias(user, "voider");
+  const rows = await db
+    .select({
+      p: payments,
+      contractNo: contracts.contractNo,
+      lotCode: lots.code,
+      buyerName: buyers.fullName,
+      recordedBy: recorder.name,
+      verifiedBy: verifier.name,
+      voidedBy: voider.name,
+    })
+    .from(payments)
+    .innerJoin(contracts, eq(contracts.id, payments.contractId))
+    .innerJoin(lots, eq(lots.id, contracts.lotId))
+    .innerJoin(buyers, eq(buyers.id, contracts.buyerId))
+    .leftJoin(recorder, eq(recorder.id, payments.recordedById))
+    .leftJoin(verifier, eq(verifier.id, payments.verifiedById))
+    .leftJoin(voider, eq(voider.id, payments.voidedById))
+    .where(filter.contractId ? eq(payments.contractId, filter.contractId) : undefined)
+    .orderBy(desc(payments.paidAt), desc(payments.createdAt));
+
+  return rows.map(({ p, ...r }) => ({
+    id: p.id,
+    contractId: p.contractId,
+    contractNo: r.contractNo,
+    lotCode: r.lotCode,
+    buyerName: r.buyerName,
+    receiptNo: p.receiptNo,
+    amount: cents(p.amount),
+    method: p.method,
+    referenceNo: p.referenceNo,
+    paidOn: dateToDay(p.paidAt),
+    notes: p.notes,
+    status: p.voidedAt ? "VOID" : p.verifiedAt ? "VERIFIED" : "PENDING",
+    recordedBy: r.recordedBy,
+    recordedById: p.recordedById,
+    recordedAt: p.createdAt.toISOString(),
+    verifiedBy: r.verifiedBy,
+    verifiedAt: p.verifiedAt?.toISOString() ?? null,
+    voidedBy: r.voidedBy,
+    voidedAt: p.voidedAt?.toISOString() ?? null,
+    voidReason: p.voidReason,
+  }));
+}
+
+/** The next official receipt number, guessed from the last one typed: "OR-0123" → "OR-0124". */
+export async function suggestReceiptNo(): Promise<string> {
+  const [last] = await db
+    .select({ receiptNo: payments.receiptNo })
+    .from(payments)
+    .orderBy(desc(payments.createdAt))
+    .limit(1);
+  const m = last?.receiptNo.match(/^(.*?)(\d+)$/);
+  if (!m) return "";
+  const next = String(Number(m[2]) + 1).padStart(m[2].length, "0");
+  return `${m[1]}${next}`;
+}
+
+/** Scheduled amounts still unpaid that fall due in the next `days` days, soonest first. */
+export async function getUpcomingDue(days = 7, limit = 6) {
+  const today = todayInManila();
+  const until = addDays(today, days);
+  const open = (await getContracts()).filter((c) => c.status !== "CANCELLED" && c.status !== "COMPLETED");
+  return open
+    .flatMap((c) =>
+      c.lines
+        .filter((l) => l.state !== "PAID" && l.dueOn >= today && l.dueOn < until)
+        .map((l) => ({
+          contractId: c.id,
+          buyer: c.buyerName,
+          lot: c.lotCode,
+          label: l.label,
+          dueOn: l.dueOn,
+          amount: l.amount - l.paid,
+        })),
+    )
+    .sort((a, b) => a.dueOn.localeCompare(b.dueOn))
+    .slice(0, limit);
 }

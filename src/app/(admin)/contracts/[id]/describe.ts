@@ -17,6 +17,20 @@ export function describeContractEvent(e: AuditEvent): string {
       return TAXES.filter(([k]) => (e.before ?? {})[k] !== after[k])
         .map(([k, label]) => `${label}: ${TAX_PARTY_LABEL[after[k] as TaxParty] ?? after[k]}`)
         .join(" · ");
+    case "contract.status_changed":
+      return after.status === "ACTIVE"
+        ? "Down payment complete: now paying, lot sold"
+        : after.status === "COMPLETED"
+          ? "Fully paid"
+          : "Back to reserved: the down payment is no longer complete";
+    case "payment.recorded":
+      return `Payment recorded: ${formatPesoExact(Number(after.amount))}, receipt ${after.receiptNo}`;
+    case "payment.recorded_verified":
+      return `Payment recorded and verified: ${formatPesoExact(Number(after.amount))}, receipt ${after.receiptNo}`;
+    case "payment.verified":
+      return `Payment verified: ${formatPesoExact(Number(after.amount))}, receipt ${after.receiptNo}`;
+    case "payment.voided":
+      return `Payment voided: receipt ${after.receiptNo} (${after.reason})`;
     default:
       return e.action;
   }

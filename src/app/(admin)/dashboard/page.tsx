@@ -10,9 +10,9 @@ import { STATUS_LABEL, StatusSwatch } from "@/components/lots/lot-status";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatLongDate, formatNumber, formatPeso, formatShortDate } from "@/lib/format";
 import { type LotStatus } from "@/components/lots/lot-status";
-import { todayInManila } from "@/lib/dates";
+import { formatDay, todayInManila } from "@/lib/dates";
+import { getUpcomingDue } from "@/lib/queries/contracts";
 import {
-  getDueThisWeek,
   getFollowUpsDue,
   getLapsedReservations,
   getLedger,
@@ -32,12 +32,7 @@ export default function DashboardPage() {
 }
 
 const ORDER: LotStatus[] = ["SOLD", "RESERVED", "AVAILABLE", "UNAVAILABLE"];
-const DUE_KIND = {
-  RESERVATION: "Reservation fee",
-  DOWN_PAYMENT: "Down payment",
-  MONTHLY: "Monthly payment",
-  BALANCE: "Balance",
-} as const;
+
 
 async function Dashboard() {
   await connection();
@@ -45,7 +40,7 @@ async function Dashboard() {
   const [inventory, ledger, due, trend, followUps, lapsed] = await Promise.all([
     getProjectLots(),
     getLedger(),
-    getDueThisWeek(),
+    getUpcomingDue(7),
     getMonthlyTrend(),
     getFollowUpsDue(today),
     getLapsedReservations(today),
@@ -158,20 +153,22 @@ async function Dashboard() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Panel title="Due in the next 7 days" aside={<PanelLink href="/payments">Payments</PanelLink>}>
           {due.length === 0 ? (
-            <Empty>No installments fall due this week.</Empty>
+            <Empty>Nothing unpaid falls due this week.</Empty>
           ) : (
             <ul className="divide-y divide-border/70">
               {due.map((d, i) => (
                 <li key={i} className="flex items-center justify-between gap-4 py-3 text-[0.875rem]">
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-ink">{d.buyer}</p>
+                    <Link href={`/contracts/${d.contractId}`} className="block truncate font-medium text-ink underline-offset-4 hover:underline">
+                      {d.buyer}
+                    </Link>
                     <p className="text-[0.8125rem] text-grey">
-                      Lot {d.lot} · {DUE_KIND[d.kind]}
+                      Lot {d.lot} · {d.label}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="font-medium text-ink tabular-nums">{formatPeso(d.amount_due)}</p>
-                    <p className="text-[0.8125rem] text-grey">{formatShortDate(d.due_date)}</p>
+                    <p className="font-medium text-ink tabular-nums">{formatPeso(Math.round(d.amount / 100))}</p>
+                    <p className="text-[0.8125rem] text-grey">{formatDay(d.dueOn)}</p>
                   </div>
                 </li>
               ))}

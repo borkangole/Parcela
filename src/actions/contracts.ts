@@ -9,6 +9,7 @@ import { db } from "@/db";
 import { agents, auditLogs, buyers, contracts, inquiries, installments, lots } from "@/db/schema";
 import { TAX_PARTIES } from "@/lib/contracts";
 import { dayToDate, todayInManila } from "@/lib/dates";
+import { brokeUniqueRule } from "@/lib/db-errors";
 import { isOpen } from "@/lib/inquiries";
 import { toCentavos } from "@/lib/money";
 import { buildSchedule, checkTerms } from "@/lib/schedule";
@@ -225,7 +226,7 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
     return { ok: true, id: result.id, message: `${result.contractNo} saved. Lot ${lot.code} is reserved.` };
   } catch (err) {
     // The database's own guard: one open contract per lot.
-    if (String(err).includes("contracts_one_open_per_lot")) {
+    if (brokeUniqueRule(err, "contracts_one_open_per_lot")) {
       return { ok: false, error: `Lot ${lot.code} already has an open contract.` };
     }
     throw err;

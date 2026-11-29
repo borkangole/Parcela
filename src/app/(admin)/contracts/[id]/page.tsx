@@ -12,11 +12,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { AllocatedLine } from "@/lib/contracts";
 import { describeFollowUp, formatDay } from "@/lib/dates";
 import { formatDateTime, formatNumber, formatPesoExact } from "@/lib/format";
-import { getContract } from "@/lib/queries/contracts";
+import { penaltySoFar } from "@/lib/payments";
+import { can } from "@/lib/permissions";
+import { getContract, suggestReceiptNo } from "@/lib/queries/contracts";
 import { getAuditEvents } from "@/lib/queries/people";
 import { requirePermission } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { CancelContract, ExtendReservation, TaxSplit } from "./contract-actions";
+import { ContractPayments } from "./contract-payments";
 import { describeContractEvent } from "./describe";
 
 export const metadata: Metadata = { title: "Contract | Parcela" };
@@ -33,14 +36,16 @@ const peso = (c: number) => formatPesoExact(c / 100);
 
 async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) {
   await connection();
-  await requirePermission({ contract: ["view"], agent: ["manage"] });
+  const user = await requirePermission({ contract: ["view"], agent: ["manage"] });
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const c = await getContract(id);
   if (!c) notFound();
-  const events = await getAuditEvents("contract", [c.id]);
+  const [events, suggestedReceipt] = await Promise.all([getAuditEvents("contract", [c.id]), suggestReceiptNo()]);
 
   const total = c.schedule.reduce((s, l) => s + l.amount, 0);
   const late = c.schedule.filter((l) => l.state === "LATE").reduce((s, l) => s + l.amount - l.paid, 0);
+  const lateSince = c.schedule.find((l) => l.state === "LATE")?.dueOn ?? null;
+  const penalty = penaltySoFar(late, lateSince, c.penaltyRate, c.today);
   const open = c.status !== "CANCELLED";
   const holds = c.reservationExpiresOn ? describeFollowUp(c.reservationExpiresOn, c.today) : null;
 
@@ -96,7 +101,13 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
           label={late > 0 ? "Late" : "Left to pay"}
           value={peso(late > 0 ? late : Math.max(total - c.paid, 0))}
           danger={late > 0}
-          note={late > 0 ? `${peso(Math.max(total - c.paid, 0))} left in all` : undefined}
+          note={
+            late > 0
+              ? `${peso(Math.max(total - c.paid, 0))} left in all${penalty ? ` · penalty so far ${peso(penalty)}` : ""}`
+              : c.pending
+                ? `${peso(c.pending)} waiting to be verified`
+                : undefined
+          }
         />
       </section>
 
@@ -105,7 +116,7 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
         <section className="min-w-0 rounded-lg border border-border/80 bg-card">
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/80 px-6 py-5">
             <h2 className="text-[0.875rem] font-semibold text-ink">Payment schedule</h2>
-            <p className="text-[0.8125rem] text-grey">Payments are recorded in Step 8 and fill this in, oldest first.</p>
+            <p className="text-[0.8125rem] text-grey">Verified payments fill this in, oldest first.</p>
           </div>
           <div className="relative overflow-x-auto">
             <table className="w-full min-w-[34rem] text-[0.875rem]">
@@ -197,6 +208,26 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
           ) : null}
         </div>
       </div>
+
+      <ContractPayments
+        contract={{
+          id: c.id,
+          contractNo: c.contractNo,
+          lotCode: c.lot.code,
+          buyerName: c.buyer.fullName,
+          paid: c.paid,
+          pending: c.pending,
+          lines: c.schedule,
+        }}
+        payments={c.payments}
+        open={c.status === "RESERVED" || c.status === "ACTIVE"}
+        today={c.today}
+        suggestedReceipt={suggestedReceipt}
+        meId={user.id}
+        canRecord={can(user.role, { payment: ["record"] })}
+        canVerify={can(user.role, { payment: ["verify"] })}
+        canVoid={can(user.role, { payment: ["void"] })}
+      />
 
       <section className="rounded-lg border border-border/80 bg-card">
         <History events={events} describe={describeContractEvent} />

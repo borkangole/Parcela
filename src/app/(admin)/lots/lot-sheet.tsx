@@ -384,6 +384,8 @@ function describe(e: LotEvent): string {
   if (e.action === "lot.put_on_hold") return `Put on hold: ${String(after.reason ?? after.notes ?? "")}`;
   if (e.action === "lot.released") return "Released for sale";
   if (e.action === "lot.reserved") return `Reserved under ${String(after.contract ?? "a contract")}`;
+  if (e.action === "lot.sold") return `Sold: the down payment on ${String(after.contract ?? "its contract")} is complete`;
+  if (e.action === "lot.unsold") return `Back to reserved: a payment on ${String(after.contract ?? "its contract")} was voided`;
   if (e.action === "lot.contract_cancelled") return `${String(after.contract ?? "Contract")} cancelled; back on sale`;
   if (e.action !== "lot.updated") return e.action;
 

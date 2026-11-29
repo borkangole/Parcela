@@ -103,28 +103,6 @@ export async function getLedger() {
   };
 }
 
-/** Installments falling due in the next 7 days (Philippine time), soonest first. */
-export async function getDueThisWeek(limit = 6) {
-  const result = await db.execute<{
-    due_date: Date;
-    amount_due: string;
-    kind: "RESERVATION" | "DOWN_PAYMENT" | "MONTHLY" | "BALANCE";
-    buyer: string;
-    lot: string;
-  }>(sql`
-    select i.due_date, i.amount_due, i.kind, b.full_name as buyer, l.code as lot
-    from installments i
-    join contracts c on c.id = i.contract_id and c.status <> 'CANCELLED'
-    join buyers b on b.id = c.buyer_id
-    join lots l on l.id = c.lot_id
-    where i.due_date >= date_trunc('day', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila'
-      and i.due_date <  date_trunc('day', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila' + interval '7 days'
-    order by i.due_date
-    limit ${limit}
-  `);
-  return result.rows.map((r) => ({ ...r, amount_due: Number(r.amount_due), due_date: new Date(r.due_date) }));
-}
-
 export type MonthPoint = { month: string; sales: number; contracts: number; collected: number; scheduled: number };
 
 /**
