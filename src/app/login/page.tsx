@@ -5,7 +5,7 @@ import { ParcelaLogo } from "@/components/brand/logo";
 import { getSession } from "@/lib/session";
 import { LoginForm } from "./login-form";
 import { LogoIntro } from "./logo-intro";
-import { SitePlan } from "./site-plan";
+import { SiteShowcase } from "./site-plan";
 
 /** Someone with a real, current session doesn't need to sign in: send them into the app. */
 async function LeaveIfSignedIn() {
@@ -24,7 +24,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       </Suspense>
       <LogoIntro />
 
-      {/* Left: the Costa Preciosa site plan (large screens only) */}
+      {/* Left: the subdivisions' plans, one after another (large screens only) */}
       <aside className="relative hidden flex-col justify-between overflow-hidden bg-ink p-12 text-white lg:flex xl:p-16">
         {/* No entrance animation here: the intro's logo lands on this one. */}
         <div>
@@ -32,19 +32,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         </div>
 
         <div className="w-full max-w-[37.5rem] 2xl:max-w-[48.75rem]">
-          <p
-            className="login-enter font-mono text-[0.6875rem] tracking-[0.24em] text-grey uppercase"
-            style={{ animationDelay: "120ms" }}
-          >
-            Site map
-          </p>
-          <h2
-            className="login-enter mt-3 mb-10 text-[2.5rem] leading-none font-semibold tracking-[-0.02em] 2xl:text-[3.25rem]"
-            style={{ animationDelay: "180ms" }}
-          >
-            Costa Preciosa
-          </h2>
-          <SitePlan />
+          <SiteShowcase />
         </div>
 
         <p className="login-enter text-[0.8125rem] text-grey" style={{ animationDelay: "400ms" }}>

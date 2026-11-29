@@ -1,15 +1,16 @@
 "use client";
 
 // The Site map panel: the surveyor's plan, or the same lots on satellite imagery.
-// Small and read-only on the dashboard; large and clickable on the Lots page.
+// Small and read-only on the dashboard; large and clickable on the Lots page, where it opens
+// on satellite with every subdivision in view.
 import { ArrowUpRight, Map as MapIcon, Satellite } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { planFor } from "@/data/projects";
 import type { Placement } from "@/lib/geo";
 import { cn } from "@/lib/utils";
-import { type Lot, type MapSelection, SiteMap } from "./site-map";
+import { type Lot, type MapSelection, type MapSite, SiteMap } from "./site-map";
 
 // Leaflet needs the browser, and only people who open Satellite should download it.
 const SatelliteMap = dynamic(() => import("./satellite-map").then((m) => m.SatelliteMap), {
@@ -17,7 +18,7 @@ const SatelliteMap = dynamic(() => import("./satellite-map").then((m) => m.Satel
   loading: () => <div className="h-[20rem] animate-pulse rounded-md bg-muted" />,
 });
 
-type View = "plan" | "satellite";
+export type View = "plan" | "satellite";
 
 export function SiteMapPanel({
   lots,
@@ -25,6 +26,10 @@ export function SiteMapPanel({
   project,
   size = "compact",
   aside,
+  sites,
+  onSite,
+  defaultView = "plan",
+  overview = true,
   ...selection
 }: {
   lots: Lot[];
@@ -34,9 +39,22 @@ export function SiteMapPanel({
   size?: "compact" | "large";
   /** What sits at the right of the header. Defaults to a link to the Lots page. */
   aside?: React.ReactNode;
+  /** Every subdivision, to show them all on satellite. Without it, only this project. */
+  sites?: MapSite[];
+  /** Called when someone picks another subdivision on the satellite map. */
+  onSite?: (slug: string, lot?: string) => void;
+  defaultView?: View;
+  /** With every subdivision drawn, open on all of them (rather than this project). */
+  overview?: boolean;
 } & MapSelection) {
-  const [view, setView] = useState<View>("plan");
+  const [view, setView] = useState<View>(defaultView);
   const plan = planFor(project);
+  // On satellite, this project's lots come from `lots` (they're the freshest); the others from `sites`.
+  const shown = useMemo((): MapSite[] => {
+    if (!plan) return [];
+    const here = { slug: plan.slug, name: sites?.find((s) => s.slug === plan.slug)?.name ?? plan.name, placement, lots };
+    return sites?.length ? sites.map((s) => (s.slug === plan.slug ? here : s)) : [here];
+  }, [plan, sites, placement, lots]);
   if (!plan) return null;
 
   return (
@@ -71,8 +89,17 @@ export function SiteMapPanel({
       {view === "plan" ? (
         <SiteMap key={plan.slug} plan={plan} lots={lots} size={size} {...selection} />
       ) : (
-        // Keyed by project, so switching projects starts a fresh map framed on the new site.
-        <SatelliteMap key={plan.slug} plan={plan} lots={lots} placement={placement} size={size} {...selection} />
+        // Keyed by the sites drawn: with one site, switching projects starts a fresh map on the
+        // new one; with all of them, the same map stays and flies to the new project.
+        <SatelliteMap
+          key={shown.map((s) => s.slug).join()}
+          sites={shown}
+          current={plan.slug}
+          overview={overview && shown.length > 1}
+          onSite={onSite}
+          size={size}
+          {...selection}
+        />
       )}
     </section>
   );

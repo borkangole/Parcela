@@ -409,28 +409,32 @@ html[data-intro="play"] .site-lot {
   outline-offset: -2px;
 }
 .satellite-map .leaflet-control-attribution {
-  font-size: 10px;
-  background: rgb(255 255 255 / 0.8);
+  font-size: 9.5px;
+  color: rgb(255 255 255 / 0.75);
+  background: rgb(0 0 0 / 0.35);
+  border-top-left-radius: 6px;
+}
+.satellite-map .leaflet-control-attribution a {
+  color: rgb(255 255 255 / 0.9);
+}
+.satellite-map .leaflet-control-zoom a,
+.satellite-map .leaflet-control-zoom a:hover {
+  border-color: var(--silver);
 }
 
-.satellite-map .leaflet-control-zoom {
-  border: 0;
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+/* A site's name tag (styled inline in satellite-map.tsx): lifts on hover, ringed when focused. */
+.site-tag {
+  transition: translate 150ms ease;
 }
-
-.satellite-map .leaflet-control-zoom a {
-  color: var(--ink);
+.leaflet-marker-icon:hover .site-tag {
+  translate: 0 -2px;
 }
-
-.satellite-map .leaflet-control-scale-line {
-  border: 1.5px solid var(--ink);
-  border-top: 0;
-  background: rgb(255 255 255 / 0.9);
-  color: var(--ink);
-  font: 500 10px/1.5 var(--font-mono);
-  padding: 0 6px;
+.leaflet-marker-icon:focus-visible {
+  outline: none;
+}
+.leaflet-marker-icon:focus-visible .site-tag {
+  outline: 2px solid var(--cherry);
+  outline-offset: 2px;
 }
 
 /* Printing (reports): just the page, no menu, on white, with tables kept whole where possible. */

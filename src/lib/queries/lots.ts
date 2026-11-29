@@ -3,7 +3,8 @@ import "server-only";
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { planOrder } from "@/data/projects";
-import type { ProjectRef } from "@/lib/project";
+import { type ProjectRef, getProjects } from "@/lib/project";
+import type { MapSite } from "@/components/lots/site-map";
 import { auditLogs, blocks, contracts, lots, user } from "@/db/schema";
 import type { LotStatus } from "@/components/lots/lot-status";
 
@@ -97,4 +98,33 @@ export async function getLotsPage(project: ProjectRef | null) {
       }),
     ),
   };
+}
+
+/**
+ * Every subdivision with its lots' statuses, for the satellite overview on the Lots page,
+ * which shows all the sites on one map. Light: no prices, papers or history.
+ */
+export async function getMapSites(): Promise<MapSite[]> {
+  const list = await getProjects();
+  if (!list.length) return [];
+  const rows = await db
+    .select({
+      projectId: lots.projectId,
+      code: lots.code,
+      block: blocks.name,
+      area: lots.area,
+      status: lots.status,
+      notes: lots.notes,
+    })
+    .from(lots)
+    .leftJoin(blocks, eq(blocks.id, lots.blockId))
+    .where(eq(lots.type, "SALEABLE"));
+  return list.map((p) => ({
+    slug: p.slug,
+    name: p.name,
+    placement: p.placement,
+    lots: rows
+      .filter((r) => r.projectId === p.id)
+      .map((r) => ({ code: r.code, block: r.block, area: Number(r.area), status: r.status, notes: r.notes })),
+  }));
 }

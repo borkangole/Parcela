@@ -5,13 +5,15 @@
 // or click the map and use the mouse wheel; drag to move around when zoomed in.
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { MapShape, ProjectPlan } from "@/data/plan-types";
+import type { MapShape, Placement, ProjectPlan } from "@/data/plan-types";
 import { shortLotCode } from "@/data/projects";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { type LotStatus, STATUS_LABEL, StatusLegend, StatusSwatch } from "./lot-status";
 
 export type Lot = { code: string; status: LotStatus; area: number; block: string | null; notes: string | null };
+/** One subdivision for the satellite map: where it sits and its lots' statuses. */
+export type MapSite = { slug: string; name: string; placement: Placement; lots: Lot[] };
 
 const PAD = 2; // metres of margin around the plan
 const MAX_ZOOM = 8;
@@ -296,7 +298,7 @@ export function SiteMap({
 }
 
 /** The line under a map: the lot you're pointing at, or the colour key. */
-export function LotReadout({ lot }: { lot: Lot | null }) {
+export function LotReadout({ lot, site }: { lot: Lot | null; site?: string | null }) {
   return (
     <div className="mt-4 flex min-h-5 items-center gap-2.5 text-[0.8125rem]" aria-live="polite">
       {lot ? (
@@ -306,6 +308,7 @@ export function LotReadout({ lot }: { lot: Lot | null }) {
           <span className="truncate text-grey">
             Block {lot.block} · {formatNumber(lot.area)} sq.m. · {STATUS_LABEL[lot.status]}
             {lot.notes ? ` · ${lot.notes}` : ""}
+            {site ? ` · ${site}` : ""}
           </span>
         </>
       ) : (

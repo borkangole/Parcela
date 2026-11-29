@@ -3,9 +3,12 @@
 // The Lots page body: the big map, the filters, the table, and the lot that's open.
 // Filters fade the lots they hide on the map, so the map and the table always agree.
 import { ChevronRight, Search, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, useTransition } from "react";
+import { switchProject } from "@/actions/project";
 import { type LotStatus, STATUS_LABEL, StatusSwatch } from "@/components/lots/lot-status";
 import { Chip, Chips } from "@/components/app/chips";
+import type { MapSite } from "@/components/lots/site-map";
 import { SiteMapPanel } from "@/components/lots/site-map-panel";
 import { Input } from "@/components/ui/input";
 import { planFor, shortLotCode } from "@/data/projects";
@@ -23,6 +26,7 @@ export function LotsWorkspace({
   events,
   placement,
   project,
+  sites,
   initialLot,
   canManage,
 }: {
@@ -30,6 +34,8 @@ export function LotsWorkspace({
   events: LotEvent[];
   placement: Placement;
   project: string;
+  /** Every subdivision, for the satellite map. */
+  sites: MapSite[];
   initialLot: string | null;
   canManage: boolean;
 }) {
@@ -37,6 +43,16 @@ export function LotsWorkspace({
   const [block, setBlock] = useState<string>("ALL");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(initialLot);
+  const router = useRouter();
+  const [switching, startSwitch] = useTransition();
+
+  // Another project (from the map or the sidebar): its blocks differ, so start its filters fresh.
+  const [filtersFor, setFiltersFor] = useState(project);
+  if (filtersFor !== project) {
+    setFiltersFor(project);
+    setBlock("ALL");
+    setQuery("");
+  }
 
   const blocks = planFor(project)?.blocks ?? [];
   const q = shortLotCode(query.trim().toUpperCase());
@@ -70,6 +86,16 @@ export function LotsWorkspace({
     window.history.replaceState(null, "", url);
   }
 
+  // A site picked on the satellite map becomes the current project; a lot clicked there opens.
+  function pickSite(slug: string, lot?: string) {
+    startSwitch(async () => {
+      const done = await switchProject(slug);
+      if (!done.ok) return;
+      openLot(lot ?? null);
+      router.refresh();
+    });
+  }
+
   function clearFilters() {
     setStatus("ALL");
     setBlock("ALL");
@@ -88,7 +114,15 @@ export function LotsWorkspace({
         selected={open}
         onSelect={openLot}
         dimmed={dimmed}
-        aside={<span className="text-[0.8125rem] text-grey">Click a lot to open it</span>}
+        sites={sites}
+        onSite={pickSite}
+        defaultView="satellite"
+        overview={!initialLot}
+        aside={
+          <span className="text-[0.8125rem] text-grey" aria-live="polite">
+            {switching ? "Switching project…" : "Click a lot to open it"}
+          </span>
+        }
       />
 
       <section className="min-w-0 rounded-lg border border-border/80 bg-card">

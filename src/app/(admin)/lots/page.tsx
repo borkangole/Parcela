@@ -1,5 +1,6 @@
 // Lots: every saleable lot in the current project on the map and in a table, and each lot's
 // price, papers, availability and history. Open a lot straight away with /lots?lot=E.
+// The map opens on satellite with every subdivision in view.
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -9,7 +10,7 @@ import { formatNumber } from "@/lib/format";
 import { matchesLotCode } from "@/data/projects";
 import { can } from "@/lib/permissions";
 import { getCurrentProject } from "@/lib/project";
-import { getLotsPage } from "@/lib/queries/lots";
+import { getLotsPage, getMapSites } from "@/lib/queries/lots";
 import { requirePermission } from "@/lib/session";
 import { LotsWorkspace } from "./lots-workspace";
 
@@ -27,7 +28,7 @@ async function Lots({ searchParams }: Pick<PageProps<"/lots">, "searchParams">) 
   await connection();
   const user = await requirePermission({ lot: ["view"] });
   const project = await getCurrentProject();
-  const [data, params] = await Promise.all([getLotsPage(project), searchParams]);
+  const [data, sites, params] = await Promise.all([getLotsPage(project), getMapSites(), searchParams]);
 
   if (!data) {
     return (
@@ -52,6 +53,7 @@ async function Lots({ searchParams }: Pick<PageProps<"/lots">, "searchParams">) 
         events={data.events}
         placement={data.placement}
         project={data.project.slug}
+        sites={sites}
         initialLot={initialLot}
         canManage={can(user.role, { lot: ["manage"] })}
       />
