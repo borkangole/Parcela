@@ -13,6 +13,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { auditLogs, contracts, installments, lots, payments } from "@/db/schema";
 import { dayToDate, todayInManila } from "@/lib/dates";
+import { syncCommission } from "@/lib/commission-sync";
 import { brokeUniqueRule } from "@/lib/db-errors";
 import { toCentavos } from "@/lib/money";
 import { requirePermission } from "@/lib/session";
@@ -26,7 +27,7 @@ const cents = (s: string | null) => Math.round(Number(s ?? 0) * 100);
 const pesoString = (c: number) => (c / 100).toFixed(2);
 
 function refresh(contractId: string) {
-  for (const p of ["/payments", "/contracts", "/dashboard", "/lots", "/buyers", "/agent/lots"]) revalidatePath(p);
+  for (const p of ["/payments", "/contracts", "/dashboard", "/lots", "/buyers", "/agent", "/agent/lots", "/commissions"]) revalidatePath(p);
   revalidatePath(`/contracts/${contractId}`);
 }
 
@@ -155,7 +156,10 @@ export async function recordPayment(raw: unknown): Promise<PaymentResult> {
         entityId: c.id,
         after: { paymentId: p.id, receiptNo: d.receiptNo, amount: pesoString(Number(amount)), method: d.method },
       });
-      return d.verifyNow ? syncContract(tx, c.id, user.id) : null;
+      if (!d.verifyNow) return null;
+      const moved = await syncContract(tx, c.id, user.id);
+      await syncCommission(tx, c.id, user.id);
+      return moved;
     });
     refresh(c.id);
     return {
@@ -198,7 +202,9 @@ export async function verifyPayment(raw: unknown): Promise<PaymentResult> {
       entityId: p.contractId,
       after: { paymentId: p.id, receiptNo: p.receiptNo, amount: p.amount },
     });
-    return syncContract(tx, p.contractId, user.id);
+    const moved = await syncContract(tx, p.contractId, user.id);
+    await syncCommission(tx, p.contractId, user.id);
+    return moved;
   });
   if (changed === "SKIP") return { ok: true, message: "Already verified." };
   refresh(p.contractId);
@@ -231,7 +237,10 @@ export async function voidPayment(raw: unknown): Promise<PaymentResult> {
       entityId: p.contractId,
       after: { paymentId: p.id, receiptNo: p.receiptNo, amount: p.amount, reason },
     });
-    return p.verifiedAt ? syncContract(tx, p.contractId, user.id) : null;
+    if (!p.verifiedAt) return null;
+    const moved = await syncContract(tx, p.contractId, user.id);
+    await syncCommission(tx, p.contractId, user.id);
+    return moved;
   });
   refresh(p.contractId);
   return { ok: true, message: `Receipt ${p.receiptNo} voided. It no longer counts.${statusNote(changed)}` };

@@ -15,6 +15,8 @@ import { formatDateTime, formatNumber, formatPesoExact } from "@/lib/format";
 import { penaltySoFar } from "@/lib/payments";
 import { can } from "@/lib/permissions";
 import { getContract, suggestReceiptNo } from "@/lib/queries/contracts";
+import { COMMISSION_STATUS_LABEL } from "@/lib/commissions";
+import { getCommissions } from "@/lib/queries/commissions";
 import { getAuditEvents } from "@/lib/queries/people";
 import { requirePermission } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -40,7 +42,11 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const c = await getContract(id);
   if (!c) notFound();
-  const [events, suggestedReceipt] = await Promise.all([getAuditEvents("contract", [c.id]), suggestReceiptNo()]);
+  const [events, suggestedReceipt, [commission]] = await Promise.all([
+    getAuditEvents("contract", [c.id]),
+    suggestReceiptNo(),
+    c.agent ? getCommissions({ contractId: c.id }) : Promise.resolve([]),
+  ]);
 
   const total = c.schedule.reduce((s, l) => s + l.amount, 0);
   const late = c.schedule.filter((l) => l.state === "LATE").reduce((s, l) => s + l.amount - l.paid, 0);
@@ -172,6 +178,12 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
               <Pair k="Lot" v={`${c.lot.code}, Block ${c.lot.block}`} />
               <Pair k="Area" v={`${formatNumber(c.lot.area)} sq.m.`} />
               <Pair k="Agent" v={c.agent?.fullName ?? "None (direct sale)"} />
+              {commission ? (
+                <Pair
+                  k="Commission"
+                  v={`${peso(commission.amount)} · ${COMMISSION_STATUS_LABEL[commission.status].toLowerCase()}`}
+                />
+              ) : null}
             </dl>
           </Card>
 

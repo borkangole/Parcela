@@ -46,6 +46,7 @@ export const agent = ac.newRole({
   buyer: ["view"],
   contract: ["view"],
   payment: ["view"],
+  commission: ["view"], // their own only
 });
 
 // More roles can be added later (for example an Accountant who verifies payments

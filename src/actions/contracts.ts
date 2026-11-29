@@ -9,6 +9,7 @@ import { db } from "@/db";
 import { agents, auditLogs, buyers, contracts, inquiries, installments, lots } from "@/db/schema";
 import { TAX_PARTIES } from "@/lib/contracts";
 import { dayToDate, todayInManila } from "@/lib/dates";
+import { syncCommission } from "@/lib/commission-sync";
 import { brokeUniqueRule } from "@/lib/db-errors";
 import { isOpen } from "@/lib/inquiries";
 import { toCentavos } from "@/lib/money";
@@ -65,7 +66,7 @@ const NewContract = z.object({
 });
 
 function refresh(contractId?: string) {
-  for (const p of ["/contracts", "/buyers", "/lots", "/inquiries", "/dashboard", "/agent", "/agent/lots", "/agents"]) {
+  for (const p of ["/contracts", "/buyers", "/lots", "/inquiries", "/dashboard", "/agent", "/agent/lots", "/agents", "/commissions"]) {
     revalidatePath(p);
   }
   if (contractId) revalidatePath(`/contracts/${contractId}`);
@@ -218,6 +219,7 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
           after: { status: "RESERVED", contract: contractNo },
         },
       ]);
+      await syncCommission(tx, contract.id, user.id);
       return { id: contract.id, contractNo };
     });
 
@@ -315,6 +317,7 @@ export async function cancelContract(raw: unknown): Promise<ContractResult> {
         after: { status: "AVAILABLE", contract: c.contractNo },
       },
     ]);
+    await syncCommission(tx, id, user.id);
   });
   refresh(id);
   return { ok: true, id, message: `${c.contractNo} is cancelled and the lot is available again.` };

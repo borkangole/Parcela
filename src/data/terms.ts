@@ -16,3 +16,11 @@ export const DEFAULT_TERMS = {
   transferTaxPaidBy: "BUYER",
   registrationFeesPaidBy: "BUYER",
 } as const;
+
+// The standard commission, used when an agent has no rate of their own. PLACEHOLDER until
+// AAAC confirms. Admins can change it on the Commissions page; this is only the starting point.
+export const DEFAULT_COMMISSION = {
+  name: "Standard",
+  rate: 5, // % of the selling price
+  trigger: "ON_DOWN_PAYMENT", // earned once the down payment is fully paid
+} as const;

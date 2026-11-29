@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "commissions_contract_unique" ON "commissions" USING btree ("contract_id");

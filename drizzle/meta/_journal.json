@@ -43,6 +43,13 @@
       "when": 1795888514431,
       "tag": "0005_contract_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795946356800,
+      "tag": "0006_one_commission_per_sale",
+      "breakpoints": true
     }
   ]
 }

@@ -8,8 +8,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { todayInManila } from "@/lib/dates";
 import { can } from "@/lib/permissions";
 import { getAgentForUser, getInquiries, getLotOptions } from "@/lib/queries/inquiries";
+import { getCommissions } from "@/lib/queries/commissions";
 import { getAuditEvents } from "@/lib/queries/people";
 import { requirePermission } from "@/lib/session";
+import { MyCommissions } from "./my-commissions";
 import { MyInquiries } from "./my-inquiries";
 
 export const metadata: Metadata = { title: "My inquiries | Parcela" };
@@ -59,7 +61,12 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
     );
   }
 
-  const [rows, lots, params] = await Promise.all([getInquiries(me.id), getLotOptions(), searchParams]);
+  const [rows, lots, params, commissions] = await Promise.all([
+    getInquiries(me.id),
+    getLotOptions(),
+    searchParams,
+    getCommissions({ agentId: me.id }),
+  ]);
   const events = await getAuditEvents(
     "inquiry",
     rows.map((r) => r.id),
@@ -69,14 +76,17 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
   const startLot = requested ? lots.find((l) => l.code === requested || l.code === `466-${requested}`) : undefined;
 
   return (
-    <MyInquiries
-      firstName={firstName}
-      inquiries={rows}
-      events={events}
-      lots={lots}
-      today={todayInManila()}
-      startLotId={startLot?.status === "AVAILABLE" ? startLot.id : undefined}
-    />
+    <div className="space-y-6">
+      <MyInquiries
+        firstName={firstName}
+        inquiries={rows}
+        events={events}
+        lots={lots}
+        today={todayInManila()}
+        startLotId={startLot?.status === "AVAILABLE" ? startLot.id : undefined}
+      />
+      <MyCommissions rows={commissions} />
+    </div>
   );
 }
 

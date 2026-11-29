@@ -325,26 +325,31 @@ export const commissionRules = pgTable("commission_rules", {
 // PENDING = sale made, conditions not met yet · ELIGIBLE = earned, ready to pay · PAID
 export const commissionStatus = pgEnum("commission_status", ["PENDING", "ELIGIBLE", "PAID", "CANCELLED"]);
 
-export const commissions = pgTable("commissions", {
-  id: id(),
-  contractId: text("contract_id")
-    .notNull()
-    .references(() => contracts.id),
-  agentId: text("agent_id")
-    .notNull()
-    .references(() => agents.id),
-  ruleId: text("rule_id").references(() => commissionRules.id),
-  // Copied from the rule when the sale is made, so a later policy change
-  // doesn't change commissions on deals that already happened.
-  rate: percent("rate").notNull(),
-  basis: commissionBasis("basis").notNull(),
-  amount: money("amount").notNull(),
-  status: commissionStatus("status").notNull().default("PENDING"),
-  eligibleAt: timestamp("eligible_at", { withTimezone: true }),
-  paidAt: timestamp("paid_at", { withTimezone: true }),
-  paymentReference: text("payment_reference"),
-  createdAt: createdAt(),
-});
+export const commissions = pgTable(
+  "commissions",
+  {
+    id: id(),
+    contractId: text("contract_id")
+      .notNull()
+      .references(() => contracts.id),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    ruleId: text("rule_id").references(() => commissionRules.id),
+    // Copied from the rule when the sale is made, so a later policy change
+    // doesn't change commissions on deals that already happened.
+    rate: percent("rate").notNull(),
+    basis: commissionBasis("basis").notNull(),
+    amount: money("amount").notNull(),
+    status: commissionStatus("status").notNull().default("PENDING"),
+    eligibleAt: timestamp("eligible_at", { withTimezone: true }),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    paymentReference: text("payment_reference"),
+    createdAt: createdAt(),
+  },
+  // One commission per sale.
+  (t) => [uniqueIndex("commissions_contract_unique").on(t.contractId)],
+);
 
 // ─────────────────────────── Audit ───────────────────────────
 
