@@ -8,7 +8,7 @@ import { findNav } from "./nav";
 
 export function TopBar({ actions }: { actions?: ReactNode }) {
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border/70 bg-background/90 px-4 backdrop-blur sm:px-6">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border/70 bg-background/90 px-4 backdrop-blur sm:px-6 print:hidden">
       <SidebarTrigger className="-ml-1 size-9 text-grey hover:text-ink" />
       <span aria-hidden className="h-4 w-px bg-border" />
       <nav aria-label="Breadcrumb" className="min-w-0 text-[0.8125rem]">

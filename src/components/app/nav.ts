@@ -1,6 +1,7 @@
 // The admin menu: one place to add, rename or reorder pages.
 import {
   Banknote,
+  ChartColumn,
   Contact,
   FileSignature,
   HandCoins,
@@ -17,7 +18,13 @@ export type NavItem = { title: string; href: string; icon: LucideIcon };
 export type NavSection = { label: string; items: NavItem[] };
 
 export const NAV: NavSection[] = [
-  { label: "Overview", items: [{ title: "Dashboard", href: "/dashboard", icon: LayoutDashboard }] },
+  {
+    label: "Overview",
+    items: [
+      { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+      { title: "Reports", href: "/reports", icon: ChartColumn },
+    ],
+  },
   { label: "Inventory", items: [{ title: "Lots", href: "/lots", icon: LandPlot }] },
   {
     label: "Sales",

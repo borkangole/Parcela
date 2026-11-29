@@ -424,3 +424,26 @@ html[data-intro="play"] .site-lot {
 .satellite-map .leaflet-tooltip-top.lot-tip::before {
   border-top-color: var(--ink);
 }
+
+/* Printing (reports): just the page, no menu, on white, with tables kept whole where possible. */
+@media print {
+  [data-slot="sidebar-gap"],
+  [data-slot="sidebar-container"] {
+    display: none !important;
+  }
+  html {
+    font-size: 90%;
+  }
+  body {
+    background: white;
+  }
+  .dash-enter {
+    animation: none !important;
+  }
+  tr {
+    break-inside: avoid;
+  }
+  @page {
+    margin: 14mm;
+  }
+}

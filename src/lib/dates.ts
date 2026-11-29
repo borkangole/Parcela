@@ -34,6 +34,17 @@ export function formatDay(day: string): string {
   });
 }
 
+/** "Nov 28, 2026": for reports and printouts, where the year matters. */
+export function formatDayWithYear(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-PH", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 /** "Today", "Tomorrow", "In 3 days", "Yesterday", "3 days late", or the date. */
 export function describeFollowUp(day: string, today: string): { text: string; late: boolean; due: boolean } {
   const n = daysBetween(today, day);
