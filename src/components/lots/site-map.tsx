@@ -1,9 +1,10 @@
 "use client";
 
-// Read-only map of Costa Preciosa: the real lot shapes from the surveyor's sketch plan,
+// Read-only map of a subdivision: the real lot shapes from the surveyor's plan,
 // coloured by status (sold = cherry, as in the logo). Point at a lot for its details.
 import { useState } from "react";
-import { LOT_SHAPES, MAP_SIZE, type MapShape, OTHER_SHAPES } from "@/data/costa-preciosa-map";
+import type { MapShape, ProjectPlan } from "@/data/plan-types";
+import { shortLotCode } from "@/data/projects";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { type LotStatus, STATUS_LABEL, StatusLegend, StatusSwatch } from "./lot-status";
@@ -39,12 +40,14 @@ export type MapSelection = {
 };
 
 export function SiteMap({
+  plan,
   lots,
   selected,
   onSelect,
   dimmed,
   size = "compact",
-}: { lots: Lot[]; size?: "compact" | "large" } & MapSelection) {
+}: { plan: ProjectPlan; lots: Lot[]; size?: "compact" | "large" } & MapSelection) {
+  const { lots: LOT_SHAPES, others: OTHER_SHAPES, size: MAP_SIZE } = plan.map;
   const byCode = new Map(lots.map((l) => [l.code, l]));
   const selectedShape = selected ? LOT_SHAPES.find((s) => s.code === selected) : undefined;
   const [hover, setHover] = useState<Lot | null>(null);
@@ -58,7 +61,7 @@ export function SiteMap({
           viewBox={vb}
           className={cn("w-full min-w-[40rem] sm:min-w-0", size === "large" && "max-h-[36rem]")}
           role="img"
-          aria-label={`Map of ${lots.length} lots in Costa Preciosa, coloured by status`}
+          aria-label={`Map of ${lots.length} lots in ${plan.name}, coloured by status`}
           onMouseLeave={() => setHover(null)}
         >
           <defs>
@@ -87,7 +90,8 @@ export function SiteMap({
                 )}
                 strokeDasharray={s.kind === "EXCLUDED" ? "6 3 1 3" : undefined}
               />
-              {s.kind !== "EASEMENT" && (
+              {/* Named areas and excluded land get a label; roads are clear enough as they are. */}
+              {(s.name || s.kind === "EXCLUDED") && (
                 <text
                   x={s.label[0]}
                   y={s.label[1]}
@@ -95,7 +99,7 @@ export function SiteMap({
                   dominantBaseline="central"
                   className="pointer-events-none fill-grey font-mono text-[2.6px] tracking-[0.2em] uppercase"
                 >
-                  {s.kind ? OTHER_NAME[s.kind] : ""}
+                  {s.name ?? (s.kind ? OTHER_NAME[s.kind] : "")}
                 </text>
               )}
             </g>
@@ -127,7 +131,7 @@ export function SiteMap({
                   dominantBaseline="central"
                   className={cn("pointer-events-none font-mono text-[2.3px] font-medium", LABEL[status])}
                 >
-                  {s.code.replace("466-", "")}
+                  {shortLotCode(s.code)}
                 </text>
               </g>
             );

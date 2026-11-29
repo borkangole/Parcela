@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { BuyerRow } from "@/lib/queries/contracts";
 import type { AuditEvent } from "@/lib/queries/people";
 import { cn } from "@/lib/utils";
+import { matchesLotCode } from "@/data/projects";
 
 export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events: AuditEvent[] }) {
   const [query, setQuery] = useState("");
@@ -28,7 +29,7 @@ export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events
       b.fullName.toLowerCase().includes(q) ||
       (b.email ?? "").includes(q) ||
       (digits.length >= 3 && (b.phone ?? "").replace(/\D/g, "").includes(digits)) ||
-      b.contracts.some((c) => c.lotCode.toLowerCase().replace("466-", "") === q.replace("466-", "")),
+      b.contracts.some((c) => matchesLotCode(c.lotCode, q)),
   );
   const buyer = buyers.find((b) => b.id === open) ?? null;
 

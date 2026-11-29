@@ -6,6 +6,7 @@ import { ArrowUpRight, Map as MapIcon, Satellite } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
+import { planFor } from "@/data/projects";
 import type { Placement } from "@/lib/geo";
 import { cn } from "@/lib/utils";
 import { type Lot, type MapSelection, SiteMap } from "./site-map";
@@ -21,17 +22,22 @@ type View = "plan" | "satellite";
 export function SiteMapPanel({
   lots,
   placement,
+  project,
   size = "compact",
   aside,
   ...selection
 }: {
   lots: Lot[];
   placement: Placement;
+  /** The project's slug: which plan to draw. */
+  project: string;
   size?: "compact" | "large";
   /** What sits at the right of the header. Defaults to a link to the Lots page. */
   aside?: React.ReactNode;
 } & MapSelection) {
   const [view, setView] = useState<View>("plan");
+  const plan = planFor(project);
+  if (!plan) return null;
 
   return (
     <section className="min-w-0 rounded-lg border border-border/80 bg-card p-6">
@@ -63,9 +69,10 @@ export function SiteMapPanel({
       </div>
 
       {view === "plan" ? (
-        <SiteMap lots={lots} size={size} {...selection} />
+        <SiteMap plan={plan} lots={lots} size={size} {...selection} />
       ) : (
-        <SatelliteMap lots={lots} placement={placement} size={size} {...selection} />
+        // Keyed by project, so switching projects starts a fresh map framed on the new site.
+        <SatelliteMap key={plan.slug} plan={plan} lots={lots} placement={placement} size={size} {...selection} />
       )}
     </section>
   );

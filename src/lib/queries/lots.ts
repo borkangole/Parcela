@@ -2,8 +2,9 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { BLOCKS, MAP_PLACEMENT } from "@/data/costa-preciosa";
-import { auditLogs, blocks, contracts, lots, projects, user } from "@/db/schema";
+import { planOrder } from "@/data/projects";
+import type { ProjectRef } from "@/lib/project";
+import { auditLogs, blocks, contracts, lots, user } from "@/db/schema";
 import type { LotStatus } from "@/components/lots/lot-status";
 
 export type LotRow = {
@@ -32,8 +33,7 @@ export type LotEvent = {
   after: Record<string, unknown> | null;
 };
 
-export async function getLotsPage() {
-  const [project] = await db.select().from(projects).orderBy(asc(projects.createdAt)).limit(1);
+export async function getLotsPage(project: ProjectRef | null) {
   if (!project) return null;
 
   const rows = await db
@@ -54,14 +54,14 @@ export async function getLotsPage() {
     .where(and(eq(lots.projectId, project.id), eq(lots.type, "SALEABLE")));
 
   // Plan order: Block 1, 2A, 2B, 3, 4, and A, B, C… within each block.
-  const planOrder = new Map<string, number>();
-  BLOCKS.forEach((b, bi) => b.lots.forEach(([letter], li) => planOrder.set(`466-${letter}`, bi * 100 + li)));
-  rows.sort((a, b) => (planOrder.get(a.code) ?? 1e6) - (planOrder.get(b.code) ?? 1e6) || a.code.localeCompare(b.code));
+  const order = planOrder(project.plan);
+  rows.sort((a, b) => (order.get(a.code) ?? 1e6) - (order.get(b.code) ?? 1e6) || a.code.localeCompare(b.code));
 
   const open = await db
     .select({ lotId: contracts.lotId, id: contracts.id, contractNo: contracts.contractNo })
     .from(contracts)
-    .where(ne(contracts.status, "CANCELLED"));
+    .innerJoin(lots, eq(lots.id, contracts.lotId))
+    .where(and(ne(contracts.status, "CANCELLED"), eq(lots.projectId, project.id)));
   const contractByLot = new Map(open.map((c) => [c.lotId, { id: c.id, contractNo: c.contractNo }]));
   const lotRows: LotRow[] = rows.map((r) => ({ ...r, area: Number(r.area), contract: contractByLot.get(r.id) ?? null }));
 
@@ -85,11 +85,8 @@ export async function getLotsPage() {
     : [];
 
   return {
-    project: { name: project.name },
-    placement:
-      project.mapLat != null && project.mapLng != null
-        ? { lat: Number(project.mapLat), lng: Number(project.mapLng), rotation: Number(project.mapRotation) }
-        : MAP_PLACEMENT,
+    project: { name: project.name, slug: project.slug },
+    placement: project.placement,
     lots: lotRows,
     events: events.map(
       (e): LotEvent => ({

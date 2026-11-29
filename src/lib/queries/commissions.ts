@@ -46,7 +46,9 @@ export type CommissionRow = {
   reference: string | null;
 };
 
-export async function getCommissions(filter: { agentId?: string; contractId?: string } = {}): Promise<CommissionRow[]> {
+export async function getCommissions(
+  filter: { agentId?: string; contractId?: string; projectId?: string } = {},
+): Promise<CommissionRow[]> {
   const [rows, sales, rule] = await Promise.all([
     db
       .select({ c: commissions, agentName: agents.fullName })
@@ -60,7 +62,8 @@ export async function getCommissions(filter: { agentId?: string; contractId?: st
             : undefined,
       )
       .orderBy(desc(commissions.createdAt)),
-    getContracts(),
+    // Only this project's sales, when asked: a commission without its sale here is left out.
+    getContracts({ projectId: filter.projectId }),
     getCommissionRule(),
   ]);
   const byId = new Map(sales.map((s) => [s.id, s]));

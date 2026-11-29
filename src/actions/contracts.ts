@@ -6,7 +6,8 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
-import { agents, auditLogs, buyers, contracts, inquiries, installments, lots } from "@/db/schema";
+import { agents, auditLogs, buyers, contracts, inquiries, installments, lots, projects } from "@/db/schema";
+import { planFor } from "@/data/projects";
 import { TAX_PARTIES } from "@/lib/contracts";
 import { dayToDate, todayInManila } from "@/lib/dates";
 import { syncCommission } from "@/lib/commission-sync";
@@ -143,14 +144,17 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
             .returning({ id: buyers.id })
         )[0].id;
 
-      // Next contract number: CP-0001, CP-0002… One at a time, so numbers never repeat.
+      // Next contract number in this project's series: CP-0001, CP-0002… (SM-0001 in San
+      // Miguel). One at a time, so numbers never repeat.
+      const [proj] = await tx.select({ slug: projects.slug }).from(projects).where(eq(projects.id, lot.projectId));
+      const prefix = planFor(proj?.slug)?.contractPrefix ?? "C";
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('contract_no'))`);
       const [{ last }] = (
         await tx.execute<{ last: number | null }>(
-          sql`select max(substring(contract_no from 4)::int) as last from contracts where contract_no ~ '^CP-[0-9]+$'`,
+          sql`select max(substring(contract_no from ${prefix.length + 2})::int) as last from contracts where contract_no ~ ${`^${prefix}-[0-9]+$`}`,
         )
       ).rows;
-      const contractNo = `CP-${String((last ?? 0) + 1).padStart(4, "0")}`;
+      const contractNo = `${prefix}-${String((last ?? 0) + 1).padStart(4, "0")}`;
 
       const [contract] = await tx
         .insert(contracts)

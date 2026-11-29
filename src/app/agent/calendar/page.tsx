@@ -60,7 +60,7 @@ async function Calendar() {
       today={today}
       userId={user.id}
       inquiries={inquiries}
-      lots={lots.map((l) => ({ id: l.id, label: `${l.code}${l.block ? `, Block ${l.block}` : ""}` }))}
+      lots={lots.map((l) => ({ id: l.id, label: `${l.project} · ${l.code}` }))}
     />
   );
 }

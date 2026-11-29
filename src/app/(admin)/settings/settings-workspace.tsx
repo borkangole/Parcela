@@ -38,7 +38,15 @@ export function SettingsWorkspace({
   return (
     <div className="space-y-6">
       {project ? (
-        <TermsCard defaults={project.defaults} saved={project.defaultsSaved} today={today} />
+        // Keyed by project, so switching projects starts the form from that project's terms.
+        <TermsCard
+          key={project.id}
+          projectId={project.id}
+          projectName={project.name}
+          defaults={project.defaults}
+          saved={project.defaultsSaved}
+          today={today}
+        />
       ) : (
         <Card title="Standard contract terms">
           <p className="text-[0.875rem] text-grey">The project isn&apos;t set up yet. Run the seed first.</p>
@@ -62,7 +70,7 @@ export function SettingsWorkspace({
               page.
             </p>
           </Card>
-          {project ? <ProjectCard project={project} /> : null}
+          {project ? <ProjectCard key={project.id} project={project} /> : null}
         </div>
       </div>
     </div>
@@ -86,7 +94,19 @@ const toForm = (d: ContractDefaults): Form => ({
   penaltyRate: String(d.penaltyRate),
 });
 
-function TermsCard({ defaults, saved, today }: { defaults: ContractDefaults; saved: boolean; today: string }) {
+function TermsCard({
+  projectId,
+  projectName,
+  defaults,
+  saved,
+  today,
+}: {
+  projectId: string;
+  projectName: string;
+  defaults: ContractDefaults;
+  saved: boolean;
+  today: string;
+}) {
   const [form, setForm] = useState<Form>(() => toForm(defaults));
   const [rfInDp, setRfInDp] = useState(defaults.reservationInDownPayment);
   const [taxes, setTaxes] = useState<Record<(typeof TAXES)[number][0], TaxParty>>({
@@ -137,7 +157,7 @@ function TermsCard({ defaults, saved, today }: { defaults: ContractDefaults; sav
 
   return (
     <Card
-      title="Standard contract terms"
+      title={`Standard contract terms · ${projectName}`}
       aside={
         saved ? null : (
           <span className="rounded-full border border-silver px-2.5 py-0.5 text-[0.6875rem] font-medium text-grey">
@@ -147,8 +167,8 @@ function TermsCard({ defaults, saved, today }: { defaults: ContractDefaults; sav
       }
     >
       <p className="-mt-1 mb-6 text-[0.8125rem] text-grey">
-        Every new contract starts from these, and can still be changed on the contract itself. Contracts already made keep their
-        own terms.
+        Every new contract in {projectName} starts from these, and can still be changed on the contract itself. Contracts
+        already made keep their own terms.
       </p>
       <form
         onSubmit={(e) => {
@@ -156,6 +176,7 @@ function TermsCard({ defaults, saved, today }: { defaults: ContractDefaults; sav
           setResult(null);
           start(async () => {
             const r = await updateContractDefaults({
+              projectId,
               reservationFee: Number(rf === null ? NaN : Number(rf) / 100),
               reservationDays: form.reservationDays,
               downPaymentPercent: form.downPaymentPercent,
@@ -313,16 +334,16 @@ function Example({
 // ─────────────────────────── Project ───────────────────────────
 
 function ProjectCard({ project }: { project: ProjectSettings }) {
+  const [name, setName] = useState(project.name);
   const [location, setLocation] = useState(project.location ?? "");
   const [notes, setNotes] = useState(project.notes ?? "");
   const [result, setResult] = useState<SettingsResult | null>(null);
   const [pending, start] = useTransition();
-  const dirty = location !== (project.location ?? "") || notes !== (project.notes ?? "");
+  const dirty = name !== project.name || location !== (project.location ?? "") || notes !== (project.notes ?? "");
 
   return (
-    <Card title="Project">
+    <Card title="Project details">
       <dl className="mb-5 space-y-1 text-[0.8125rem]">
-        <Line k="Name" v={project.name} />
         <Line k="Area" v={`${formatNumber(project.grossArea)} sq.m.`} />
         <Line k="Lots for sale" v={String(project.saleableLots)} />
       </dl>
@@ -331,9 +352,12 @@ function ProjectCard({ project }: { project: ProjectSettings }) {
         onSubmit={(e) => {
           e.preventDefault();
           setResult(null);
-          start(async () => setResult(await updateProjectDetails({ location, notes })));
+          start(async () => setResult(await updateProjectDetails({ projectId: project.id, name, location, notes })));
         }}
       >
+        <Field label="Name" htmlFor="p-name">
+          <Input id="p-name" value={name} onChange={(e) => setName(e.target.value)} className="h-9" />
+        </Field>
         <Field label="Location" htmlFor="p-location">
           <Input id="p-location" value={location} onChange={(e) => setLocation(e.target.value)} className="h-9" />
         </Field>

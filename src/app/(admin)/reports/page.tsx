@@ -8,6 +8,7 @@ import { PageTitle } from "@/components/app/page-header";
 import { PeopleSkeleton } from "@/components/people/people-skeleton";
 import { formatDateTime } from "@/lib/format";
 import { formatDayWithYear, todayInManila } from "@/lib/dates";
+import { getCurrentProject } from "@/lib/project";
 import { buildReport, describePeriod } from "@/lib/queries/reports";
 import { REPORTS, type ReportId, readPeriod } from "@/lib/reports";
 import { requirePermission } from "@/lib/session";
@@ -31,7 +32,15 @@ async function Reports({ searchParams }: Pick<PageProps<"/reports">, "searchPara
   const today = todayInManila();
   const kind = REPORTS.find((r) => r.id === params.r) ?? REPORTS[0];
   const period = readPeriod(params, today);
-  const report = await buildReport(kind.id as ReportId, period, today);
+  const project = await getCurrentProject();
+  if (!project) {
+    return (
+      <PageTitle eyebrow="Overview" title="Reports">
+        The database has no project. Run <code className="text-ink">npm run db:seed</code> first.
+      </PageTitle>
+    );
+  }
+  const report = await buildReport(kind.id as ReportId, period, today, project);
 
   // The period stays the same when switching between reports.
   const periodQuery =
@@ -40,7 +49,7 @@ async function Reports({ searchParams }: Pick<PageProps<"/reports">, "searchPara
   return (
     <div className="dash-enter">
       <div className="print:hidden">
-        <PageTitle eyebrow="Overview" title="Reports">
+        <PageTitle eyebrow={`Overview · ${project.name}`} title="Reports">
           For the owner and the accountant. Print one, or download any table as a CSV file for Excel.
         </PageTitle>
       </div>
@@ -69,7 +78,7 @@ async function Reports({ searchParams }: Pick<PageProps<"/reports">, "searchPara
 
       <header className="mb-6">
         <p className="hidden font-mono text-[0.6875rem] tracking-[0.2em] text-grey uppercase print:block">
-          Costa Preciosa · AAAC Corporation
+          {project.name} · AAAC Corporation
         </p>
         <h2 className="text-[1.375rem] font-semibold tracking-[-0.01em] text-ink">
           {report.title}

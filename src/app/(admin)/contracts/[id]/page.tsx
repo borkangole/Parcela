@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { CancelContract, ExtendReservation, TaxSplit } from "./contract-actions";
 import { ContractPayments } from "./contract-payments";
 import { describeContractEvent } from "./describe";
+import { shortLotCode } from "@/data/projects";
 
 export const metadata: Metadata = { title: "Contract | Parcela" };
 
@@ -173,7 +174,7 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
             </dl>
           </Card>
 
-          <Card title="Lot and agent" link={{ href: `/lots?lot=${c.lot.code.replace("466-", "")}`, label: "On the map" }}>
+          <Card title="Lot and agent" link={{ href: `/lots?lot=${shortLotCode(c.lot.code)}`, label: "On the map" }}>
             <dl className="space-y-1 text-[0.8125rem]">
               <Pair k="Lot" v={`${c.lot.code}, Block ${c.lot.block}`} />
               <Pair k="Area" v={`${formatNumber(c.lot.area)} sq.m.`} />

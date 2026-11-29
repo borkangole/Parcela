@@ -56,7 +56,7 @@ async function Calendar({ searchParams }: Pick<PageProps<"/calendar">, "searchPa
         today={today}
         agents={agents.map((a) => ({ id: a.id, label: a.name }))}
         inquiries={inquiries}
-        lots={lots.map((l) => ({ id: l.id, label: `${l.code}${l.block ? `, Block ${l.block}` : ""}` }))}
+        lots={lots.map((l) => ({ id: l.id, label: `${l.project} · ${l.code}` }))}
         canManage={can(user.role, { event: ["manage"] })}
       />
     </div>

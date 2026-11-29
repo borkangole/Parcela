@@ -1,12 +1,14 @@
-// Lots: every saleable lot in Costa Preciosa on the map and in a table, and each lot's
-// price, papers, availability and history. Open a lot straight away with /lots?lot=466-E.
+// Lots: every saleable lot in the current project on the map and in a table, and each lot's
+// price, papers, availability and history. Open a lot straight away with /lots?lot=E.
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { PageTitle } from "@/components/app/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/format";
+import { matchesLotCode } from "@/data/projects";
 import { can } from "@/lib/permissions";
+import { getCurrentProject } from "@/lib/project";
 import { getLotsPage } from "@/lib/queries/lots";
 import { requirePermission } from "@/lib/session";
 import { LotsWorkspace } from "./lots-workspace";
@@ -24,30 +26,32 @@ export default function LotsPage({ searchParams }: PageProps<"/lots">) {
 async function Lots({ searchParams }: Pick<PageProps<"/lots">, "searchParams">) {
   await connection();
   const user = await requirePermission({ lot: ["view"] });
-  const [data, params] = await Promise.all([getLotsPage(), searchParams]);
+  const project = await getCurrentProject();
+  const [data, params] = await Promise.all([getLotsPage(project), searchParams]);
 
   if (!data) {
     return (
       <PageTitle eyebrow="Inventory" title="Lots">
-        The database has no project. Run <code className="text-ink">npm run db:seed</code> to load Costa Preciosa.
+        The database has no project. Run <code className="text-ink">npm run db:seed</code> to load the subdivisions.
       </PageTitle>
     );
   }
 
   const area = data.lots.reduce((n, l) => n + l.area, 0);
   const available = data.lots.filter((l) => l.status === "AVAILABLE").length;
-  const requested = typeof params.lot === "string" ? params.lot.toUpperCase() : null;
-  const initialLot = data.lots.find((l) => l.code === requested || l.code === `466-${requested}`)?.code ?? null;
+  const requested = typeof params.lot === "string" ? params.lot : null;
+  const initialLot = requested ? (data.lots.find((l) => matchesLotCode(l.code, requested))?.code ?? null) : null;
 
   return (
     <div className="dash-enter">
-      <PageTitle eyebrow="Inventory" title="Lots">
+      <PageTitle eyebrow={`Inventory · ${data.project.name}`} title="Lots">
         {data.lots.length} saleable lots · {formatNumber(Math.round(area))} sq.m. · {available} available
       </PageTitle>
       <LotsWorkspace
         lots={data.lots}
         events={data.events}
         placement={data.placement}
+        project={data.project.slug}
         initialLot={initialLot}
         canManage={can(user.role, { lot: ["manage"] })}
       />

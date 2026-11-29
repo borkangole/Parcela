@@ -11,6 +11,8 @@ import { inquiries } from "@/db/schema";
 import { todayInManila } from "@/lib/dates";
 import { getActiveAgents } from "@/lib/queries/inquiries";
 import { getBuyers } from "@/lib/queries/contracts";
+import { matchesLotCode } from "@/data/projects";
+import { getCurrentProject } from "@/lib/project";
 import { getLotsPage } from "@/lib/queries/lots";
 import { getContractDefaults } from "@/lib/queries/settings";
 import { requirePermission } from "@/lib/session";
@@ -29,12 +31,13 @@ export default function NewContractPage({ searchParams }: PageProps<"/contracts/
 async function NewContract({ searchParams }: Pick<PageProps<"/contracts/new">, "searchParams">) {
   await connection();
   await requirePermission({ contract: ["create"] });
+  const project = await getCurrentProject();
   const [data, buyers, agents, params, defaults] = await Promise.all([
-    getLotsPage(),
+    getLotsPage(project),
     getBuyers(),
     getActiveAgents(),
     searchParams,
-    getContractDefaults(),
+    getContractDefaults(project?.id),
   ]);
 
   const available = (data?.lots ?? [])
@@ -48,14 +51,14 @@ async function NewContract({ searchParams }: Pick<PageProps<"/contracts/new">, "
       inquiry = { id: row.id, clientName: row.clientName, phone: row.phone, agentId: row.agentId, lotId: row.lotId };
     }
   }
-  const wanted = typeof params.lot === "string" ? params.lot.toUpperCase() : null;
+  const wanted = typeof params.lot === "string" ? params.lot : null;
   const startLot =
-    available.find((l) => wanted && (l.code === wanted || l.code === `466-${wanted}`)) ??
+    available.find((l) => wanted && matchesLotCode(l.code, wanted)) ??
     available.find((l) => l.id === inquiry?.lotId);
 
   return (
     <div className="dash-enter">
-      <PageTitle eyebrow="Sales · Contracts" title="Reserve a lot">
+      <PageTitle eyebrow={`Sales · ${project?.name ?? "Contracts"}`} title="Reserve a lot">
         {inquiry ? `For ${inquiry.clientName}, from their inquiry. ` : ""}
         Set the buyer and the terms. The payment schedule below updates as you type.
       </PageTitle>

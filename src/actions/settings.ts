@@ -2,7 +2,7 @@
 
 // The Settings page: the standard contract terms, the project's details, and your own password.
 import { APIError } from "better-auth/api";
-import { asc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -10,12 +10,15 @@ import { db } from "@/db";
 import { auditLogs, projects } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { ContractDefaultsSchema, withDefaults } from "@/lib/contract-defaults";
+import { brokeUniqueRule } from "@/lib/db-errors";
 import { requirePermission, requireUser } from "@/lib/session";
 
 export type SettingsResult = { ok: true; message: string } | { ok: false; error: string };
 
-async function project() {
-  const [p] = await db.select().from(projects).orderBy(asc(projects.createdAt)).limit(1);
+/** The project a form was for (it says which, so switching projects in another tab can't mix them up). */
+async function project(id: unknown) {
+  if (typeof id !== "string" || !id) return null;
+  const [p] = await db.select().from(projects).where(eq(projects.id, id));
   return p ?? null;
 }
 
@@ -23,11 +26,12 @@ async function project() {
 
 export async function updateContractDefaults(raw: unknown): Promise<SettingsResult> {
   const user = await requirePermission({ settings: ["manage"] });
-  const parsed = ContractDefaultsSchema.safeParse(raw);
+  const { projectId, ...terms } = (raw ?? {}) as Record<string, unknown>;
+  const parsed = ContractDefaultsSchema.safeParse(terms);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form." };
   const next = parsed.data;
 
-  const p = await project();
+  const p = await project(projectId);
   if (!p) return { ok: false, error: "The project isn't set up yet. Run the seed first." };
   const was = withDefaults(p.contractDefaults);
 
@@ -61,6 +65,8 @@ export async function updateContractDefaults(raw: unknown): Promise<SettingsResu
 // ─────────────────────────── Project details ───────────────────────────
 
 const Project = z.object({
+  projectId: z.string().min(1),
+  name: z.string().trim().min(2, "Enter the project's name.").max(80),
   location: z
     .string()
     .trim()
@@ -77,26 +83,31 @@ export async function updateProjectDetails(raw: unknown): Promise<SettingsResult
   const user = await requirePermission({ settings: ["manage"] });
   const parsed = Project.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form." };
-  const next = parsed.data;
+  const { projectId, ...next } = parsed.data;
 
-  const p = await project();
+  const p = await project(projectId);
   if (!p) return { ok: false, error: "The project isn't set up yet. Run the seed first." };
-  if (p.location === next.location && p.notes === next.notes) return { ok: true, message: "Nothing changed." };
+  if (p.name === next.name && p.location === next.location && p.notes === next.notes) {
+    return { ok: true, message: "Nothing changed." };
+  }
 
-  await db.transaction(async (tx) => {
-    await tx.update(projects).set(next).where(eq(projects.id, p.id));
-    await tx.insert(auditLogs).values({
-      actorId: user.id,
-      action: "project.updated",
-      entity: "project",
-      entityId: p.id,
-      before: { location: p.location, notes: p.notes },
-      after: next,
+  try {
+    await db.transaction(async (tx) => {
+      await tx.update(projects).set(next).where(eq(projects.id, p.id));
+      await tx.insert(auditLogs).values({
+        actorId: user.id,
+        action: "project.updated",
+        entity: "project",
+        entityId: p.id,
+        before: { name: p.name, location: p.location, notes: p.notes },
+        after: next,
+      });
     });
-  });
-  revalidatePath("/settings");
-  revalidatePath("/dashboard");
-  revalidatePath("/lots");
+  } catch (err) {
+    if (brokeUniqueRule(err, "projects_name_unique")) return { ok: false, error: "Another project already has that name." };
+    throw err;
+  }
+  revalidatePath("/", "layout");
   return { ok: true, message: "Saved." };
 }
 

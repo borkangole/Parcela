@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime, formatNumber, formatPesoExact, formatPrice } from "@/lib/format";
 import { areaToMilli, centavosToString, perSqmFromTotal, toCentavos, totalFromPerSqm } from "@/lib/money";
 import type { LotEvent, LotRow } from "@/lib/queries/lots";
+import { shortLotCode } from "@/data/projects";
 import { cn } from "@/lib/utils";
 import { type ActionResult, saveLotDetails, setLotHold } from "./actions";
 
@@ -317,7 +318,7 @@ function Availability({ lot }: { lot: LotRow }) {
         <>
           <p className="text-[0.8125rem] text-grey">Available for agents to offer.</p>
           <div className="flex flex-wrap gap-2">
-            <Button nativeButton={false} render={<Link href={`/contracts/new?lot=${lot.code.replace("466-", "")}`} />}>
+            <Button nativeButton={false} render={<Link href={`/contracts/new?lot=${shortLotCode(lot.code)}`} />}>
               Reserve this lot
             </Button>
             <Button variant="outline" onClick={() => setAsking(true)}>

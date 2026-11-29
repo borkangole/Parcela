@@ -6,6 +6,7 @@ import { PageTitle } from "@/components/app/page-header";
 import { PeopleSkeleton } from "@/components/people/people-skeleton";
 import { todayInManila } from "@/lib/dates";
 import { ROLE_LABELS, type RoleName } from "@/lib/permissions";
+import { getCurrentProject } from "@/lib/project";
 import { getCommissionRule } from "@/lib/queries/commissions";
 import { getProjectSettings } from "@/lib/queries/settings";
 import { requirePermission } from "@/lib/session";
@@ -24,12 +25,13 @@ export default function SettingsPage() {
 async function Settings() {
   await connection();
   const user = await requirePermission({ settings: ["manage"] });
-  const [project, rule] = await Promise.all([getProjectSettings(), getCommissionRule()]);
+  const current = await getCurrentProject();
+  const [project, rule] = await Promise.all([getProjectSettings(current?.id), getCommissionRule()]);
 
   return (
     <div className="dash-enter">
       <PageTitle eyebrow="System" title="Settings">
-        The company&apos;s standard terms, and your own account.
+        {current ? `${current.name}'s standard terms and details, the company's commission, and your own account.` : "Your own account."}
       </PageTitle>
       <SettingsWorkspace
         project={project}

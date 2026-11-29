@@ -1,19 +1,14 @@
 // The Settings page: the project's details and the standard contract terms.
 import "server-only";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { lots, projects } from "@/db/schema";
 import { type ContractDefaults, withDefaults } from "@/lib/contract-defaults";
 
-/** The one project (Costa Preciosa). */
-async function firstProject() {
-  const [p] = await db.select().from(projects).orderBy(asc(projects.createdAt)).limit(1);
-  return p ?? null;
-}
-
-/** The terms a new contract starts from. */
-export async function getContractDefaults(): Promise<ContractDefaults> {
-  const p = await firstProject();
+/** The terms a new contract in this project starts from. */
+export async function getContractDefaults(projectId: string | undefined): Promise<ContractDefaults> {
+  if (!projectId) return withDefaults(null);
+  const [p] = await db.select().from(projects).where(eq(projects.id, projectId));
   return withDefaults(p?.contractDefaults);
 }
 
@@ -29,8 +24,9 @@ export type ProjectSettings = {
   defaultsSaved: boolean;
 };
 
-export async function getProjectSettings(): Promise<ProjectSettings | null> {
-  const p = await firstProject();
+export async function getProjectSettings(projectId: string | undefined): Promise<ProjectSettings | null> {
+  if (!projectId) return null;
+  const [p] = await db.select().from(projects).where(eq(projects.id, projectId));
   if (!p) return null;
   const [{ n }] = await db
     .select({ n: sql<number>`count(*)::int` })

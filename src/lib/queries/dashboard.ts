@@ -3,14 +3,14 @@
 import "server-only";
 import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { BLOCKS, MAP_PLACEMENT } from "@/data/costa-preciosa";
-import { blocks, inquiries, lots, projects } from "@/db/schema";
+import { planOrder } from "@/data/projects";
+import { blocks, inquiries, lots } from "@/db/schema";
+import type { ProjectRef } from "@/lib/project";
 
 import type { LotStatus } from "@/components/lots/lot-status";
 export type { LotStatus };
 
-export async function getProjectLots() {
-  const [project] = await db.select().from(projects).orderBy(asc(projects.createdAt)).limit(1);
+export async function getProjectLots(project: ProjectRef | null) {
   if (!project) return null;
 
   const rows = await db
@@ -20,20 +20,16 @@ export async function getProjectLots() {
     .where(and(eq(lots.projectId, project.id), eq(lots.type, "SALEABLE")));
 
   // Plan order: Block 1, 2A, 2B, 3, 4, and A, B, C… within each block.
-  const planOrder = new Map<string, number>();
-  BLOCKS.forEach((b, bi) => b.lots.forEach(([letter], li) => planOrder.set(`466-${letter}`, bi * 100 + li)));
-  rows.sort((a, b) => (planOrder.get(a.code) ?? 1e6) - (planOrder.get(b.code) ?? 1e6) || a.code.localeCompare(b.code));
+  const order = planOrder(project.plan);
+  rows.sort((a, b) => (order.get(a.code) ?? 1e6) - (order.get(b.code) ?? 1e6) || a.code.localeCompare(b.code));
 
   const counts: Record<LotStatus, number> = { AVAILABLE: 0, RESERVED: 0, SOLD: 0, UNAVAILABLE: 0 };
   for (const r of rows) counts[r.status]++;
 
   return {
-    project: { name: project.name },
-    // Where the plan sits on the satellite map (set by the seed from MAP_PLACEMENT)
-    placement:
-      project.mapLat != null && project.mapLng != null
-        ? { lat: Number(project.mapLat), lng: Number(project.mapLng), rotation: Number(project.mapRotation) }
-        : MAP_PLACEMENT,
+    project: { name: project.name, slug: project.slug },
+    // Where the plan sits on the satellite map (set by the seed from the project's plan)
+    placement: project.placement,
     lots: rows.map((r) => ({ ...r, area: Number(r.area) })),
     counts,
     total: rows.length,
@@ -47,7 +43,7 @@ export async function getProjectLots() {
  * - outstanding:   contractSales - collected
  * - pastDue:       per contract, what was due before today minus what was paid (never below 0)
  */
-export async function getLedger() {
+export async function getLedger(projectId: string) {
   const result = await db.execute<{
     contracts: string;
     contract_sales: string;
@@ -57,7 +53,8 @@ export async function getLedger() {
     past_due_accounts: string;
   }>(sql`
     with open_contracts as (
-      select id, total_price from contracts where status <> 'CANCELLED'
+      select c.id, c.total_price from contracts c join lots l on l.id = c.lot_id
+      where c.status <> 'CANCELLED' and l.project_id = ${projectId}
     ),
     paid as (
       select p.contract_id, sum(p.amount) as amount
@@ -111,7 +108,7 @@ export type MonthPoint = { month: string; sales: number; contracts: number; coll
  * - collected:         verified, non-voided payments received that month
  * - scheduled:         installments that fell due that month
  */
-export async function getMonthlyTrend(): Promise<MonthPoint[]> {
+export async function getMonthlyTrend(projectId: string): Promise<MonthPoint[]> {
   const result = await db.execute<{
     month: string;
     sales: string;
@@ -126,18 +123,22 @@ export async function getMonthlyTrend(): Promise<MonthPoint[]> {
         interval '1 month'
       ) as m
     ),
+    k as (
+      select c.* from contracts c join lots l on l.id = c.lot_id
+      where c.status <> 'CANCELLED' and l.project_id = ${projectId}
+    ),
     s as (
       select date_trunc('month', reserved_at at time zone 'Asia/Manila') as m, sum(total_price) as v, count(*) as n
-      from contracts where status <> 'CANCELLED' group by 1
+      from k group by 1
     ),
     c as (
       select date_trunc('month', p.paid_at at time zone 'Asia/Manila') as m, sum(p.amount) as v
-      from payments p join contracts k on k.id = p.contract_id and k.status <> 'CANCELLED'
+      from payments p join k on k.id = p.contract_id
       where p.verified_at is not null and p.voided_at is null group by 1
     ),
     d as (
       select date_trunc('month', i.due_date at time zone 'Asia/Manila') as m, sum(i.amount_due) as v
-      from installments i join contracts k on k.id = i.contract_id and k.status <> 'CANCELLED' group by 1
+      from installments i join k on k.id = i.contract_id group by 1
     )
     select to_char(months.m, 'YYYY-MM') as month,
            coalesce(s.v, 0) as sales, coalesce(s.n, 0) as contracts,
@@ -167,13 +168,13 @@ export async function getFollowUpsDue(today: string) {
 }
 
 /** Reservations whose hold date has passed without the contract moving on. */
-export async function getLapsedReservations(today: string) {
+export async function getLapsedReservations(today: string, projectId: string) {
   const result = await db.execute<{ id: string; contract_no: string; lot: string; buyer: string; until: Date }>(sql`
     select c.id, c.contract_no, l.code as lot, b.full_name as buyer, c.reservation_expires_at as until
     from contracts c
     join lots l on l.id = c.lot_id
     join buyers b on b.id = c.buyer_id
-    where c.status = 'RESERVED'
+    where c.status = 'RESERVED' and l.project_id = ${projectId}
       and c.reservation_expires_at < (${today}::date)::timestamp at time zone 'Asia/Manila'
     order by c.reservation_expires_at
   `);

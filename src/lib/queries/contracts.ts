@@ -72,7 +72,7 @@ export type ContractRow = {
   reservationExpiresOn: string | null;
 };
 
-export async function getContracts(): Promise<ContractRow[]> {
+export async function getContracts(filter: { projectId?: string } = {}): Promise<ContractRow[]> {
   const rows = await db
     .select({
       id: contracts.id,
@@ -93,6 +93,7 @@ export async function getContracts(): Promise<ContractRow[]> {
     .innerJoin(buyers, eq(buyers.id, contracts.buyerId))
     .innerJoin(lots, eq(lots.id, contracts.lotId))
     .leftJoin(agents, eq(agents.id, contracts.agentId))
+    .where(filter.projectId ? eq(lots.projectId, filter.projectId) : undefined)
     .orderBy(desc(contracts.reservedAt));
 
   const ids = rows.map((r) => r.id);
@@ -260,7 +261,7 @@ export type PaymentRow = {
 };
 
 /** Payments, newest first: all of them, or one contract's. */
-export async function getPayments(filter: { contractId?: string } = {}): Promise<PaymentRow[]> {
+export async function getPayments(filter: { contractId?: string; projectId?: string } = {}): Promise<PaymentRow[]> {
   const recorder = alias(user, "recorder");
   const verifier = alias(user, "verifier");
   const voider = alias(user, "voider");
@@ -281,7 +282,12 @@ export async function getPayments(filter: { contractId?: string } = {}): Promise
     .leftJoin(recorder, eq(recorder.id, payments.recordedById))
     .leftJoin(verifier, eq(verifier.id, payments.verifiedById))
     .leftJoin(voider, eq(voider.id, payments.voidedById))
-    .where(filter.contractId ? eq(payments.contractId, filter.contractId) : undefined)
+    .where(
+      and(
+        filter.contractId ? eq(payments.contractId, filter.contractId) : undefined,
+        filter.projectId ? eq(lots.projectId, filter.projectId) : undefined,
+      ),
+    )
     .orderBy(desc(payments.paidAt), desc(payments.createdAt));
 
   return rows.map(({ p, ...r }) => ({
@@ -322,10 +328,10 @@ export async function suggestReceiptNo(): Promise<string> {
 }
 
 /** Scheduled amounts still unpaid that fall due in the next `days` days, soonest first. */
-export async function getUpcomingDue(days = 7, limit = 6) {
+export async function getUpcomingDue(projectId: string, days = 7, limit = 6) {
   const today = todayInManila();
   const until = addDays(today, days);
-  const open = (await getContracts()).filter((c) => c.status !== "CANCELLED" && c.status !== "COMPLETED");
+  const open = (await getContracts({ projectId })).filter((c) => c.status !== "CANCELLED" && c.status !== "COMPLETED");
   return open
     .flatMap((c) =>
       c.lines

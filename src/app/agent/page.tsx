@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { todayInManila } from "@/lib/dates";
 import { can } from "@/lib/permissions";
 import { getAgentForUser, getInquiries, getLotOptions } from "@/lib/queries/inquiries";
+import { matchesLotCode } from "@/data/projects";
 import { getCommissions } from "@/lib/queries/commissions";
 import { getAuditEvents } from "@/lib/queries/people";
 import { requirePermission } from "@/lib/session";
@@ -72,8 +73,8 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
     rows.map((r) => r.id),
   );
   // Started from the Lots tab: "/agent?lot=E" opens a new inquiry for that lot.
-  const requested = typeof params.lot === "string" ? params.lot.toUpperCase() : null;
-  const startLot = requested ? lots.find((l) => l.code === requested || l.code === `466-${requested}`) : undefined;
+  const requested = typeof params.lot === "string" ? params.lot : null;
+  const startLot = requested ? lots.find((l) => matchesLotCode(l.code, requested)) : undefined;
 
   return (
     <div className="space-y-6">

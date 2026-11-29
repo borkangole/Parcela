@@ -8,13 +8,9 @@
 // "466-OO" and the large area beside it "466-PP", while the area table lists NN as the
 // excluded area and OO as the road. `kind` follows the measured areas. Confirm with the surveyor.
 
-export type MapShape = {
-  code: string;
-  areaDrawn: number;
-  label: [number, number];
-  kind?: "ROAD" | "EASEMENT" | "EXCLUDED";
-  path: string;
-};
+import type { MapShape } from "./plan-types";
+
+export type { MapShape };
 
 export const MAP_SIZE = { width: 235.75, height: 143.85 } as const;
 

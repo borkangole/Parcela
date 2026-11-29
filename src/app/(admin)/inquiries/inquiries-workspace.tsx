@@ -12,6 +12,7 @@ import { isOpen } from "@/lib/inquiries";
 import type { AgentOption, InquiryRow, LotOption } from "@/lib/queries/inquiries";
 import type { AuditEvent } from "@/lib/queries/people";
 import { cn } from "@/lib/utils";
+import { matchesLotCode } from "@/data/projects";
 
 type Show = "DUE" | "OPEN" | "RESERVED" | "LOST" | "ALL";
 
@@ -61,7 +62,7 @@ export function InquiriesWorkspace({
         (!q ||
           r.clientName.toLowerCase().includes(q) ||
           (digits.length >= 3 && (r.phone ?? "").replace(/\D/g, "").includes(digits)) ||
-          (r.lotCode ?? "").toLowerCase().replace("466-", "") === q.replace("466-", "")),
+          matchesLotCode(r.lotCode ?? "", q)),
     );
     // Due ones first, earliest follow-up first; the rest stay newest-first.
     if (show === "DUE" || show === "OPEN") {

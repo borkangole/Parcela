@@ -5,6 +5,9 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber, formatPrice } from "@/lib/format";
+import { ProjectSwitcher } from "@/components/app/project-switcher";
+import { shortLotCode } from "@/data/projects";
+import { getCurrentProject, getProjectChoices } from "@/lib/project";
 import { getLotsPage } from "@/lib/queries/lots";
 import { requirePermission } from "@/lib/session";
 
@@ -21,7 +24,8 @@ export default function AgentLots() {
 async function AvailableLots() {
   await connection();
   await requirePermission({ lot: ["view"] });
-  const data = await getLotsPage();
+  const [project, choices] = await Promise.all([getCurrentProject(), getProjectChoices()]);
+  const data = await getLotsPage(project);
 
   const available = (data?.lots ?? []).filter((l) => l.status === "AVAILABLE");
   const blocks = new Map<string, typeof available>();
@@ -32,6 +36,7 @@ async function AvailableLots() {
 
   return (
     <div className="dash-enter space-y-8">
+      {choices.length > 1 && project ? <ProjectSwitcher projects={choices} current={project.slug} tone="light" /> : null}
       <div>
         <p className="font-mono text-[0.6875rem] tracking-[0.2em] text-grey uppercase">{data?.project.name}</p>
         <h1 className="mt-2 text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-ink">
@@ -50,10 +55,10 @@ async function AvailableLots() {
             {lots.map((l) => (
               <li key={l.code}>
                 <Link
-                  href={`/agent?lot=${l.code.replace("466-", "")}`}
+                  href={`/agent?lot=${encodeURIComponent(l.code)}`}
                   className="block rounded-md border border-border/80 bg-card px-4 py-3 transition-colors hover:border-silver active:bg-muted/60"
                 >
-                  <p className="text-[0.9375rem] font-semibold text-ink tabular-nums">{l.code}</p>
+                  <p className="text-[0.9375rem] font-semibold text-ink tabular-nums">{shortLotCode(l.code)}</p>
                   <p className="text-[0.8125rem] text-grey tabular-nums">{formatNumber(l.area)} sq.m.</p>
                   {l.totalPrice ? (
                     <p className="mt-1 text-[0.8125rem] font-medium text-ink tabular-nums">{formatPrice(l.totalPrice)}</p>

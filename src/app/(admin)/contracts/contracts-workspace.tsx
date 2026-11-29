@@ -14,6 +14,7 @@ import { describeFollowUp, formatDay } from "@/lib/dates";
 import { formatPeso } from "@/lib/format";
 import type { ContractRow } from "@/lib/queries/contracts";
 import { cn } from "@/lib/utils";
+import { matchesLotCode } from "@/data/projects";
 
 type Show = "OPEN" | ContractStatus | "ALL";
 const peso = (c: number) => formatPeso(Math.round(c / 100));
@@ -32,7 +33,7 @@ export function ContractsWorkspace({ contracts, today }: { contracts: ContractRo
       (!q ||
         r.buyerName.toLowerCase().includes(q) ||
         r.contractNo.toLowerCase().includes(q) ||
-        r.lotCode.toLowerCase().replace("466-", "") === q.replace("466-", "") ||
+        matchesLotCode(r.lotCode, q) ||
         (r.agentName ?? "").toLowerCase().includes(q)),
   );
 

@@ -399,74 +399,38 @@ html[data-intro="play"] .site-lot {
   }
 }
 
-/* Satellite map (Leaflet). */
+/* Satellite map (Leaflet): the map and its controls. Lot letters are styled inline in satellite-map.tsx. */
 .satellite-map.leaflet-container {
   font-family: var(--font-sans);
   background: var(--ink-2);
-}
-.satellite-map .leaflet-control-attribution {
-  font-size: 10px;
-  background: rgb(255 255 255 / 0.8);
 }
 .satellite-map:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: -2px;
 }
-/* The plan drawn on the satellite map: letters sized in metres (--lot-text is set on zoom). */
-.satellite-map .sat-label {
-  pointer-events: none;
+.satellite-map .leaflet-control-attribution {
+  font-size: 10px;
+  background: rgb(255 255 255 / 0.8);
 }
-.satellite-map .sat-label span {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  line-height: 1;
+
+.satellite-map .leaflet-control-zoom {
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
 }
-.satellite-map .sat-label-lot span {
-  font-size: max(6px, var(--lot-text, 11px));
-  font-weight: 500;
-  color: rgb(11 11 11 / 0.7);
+
+.satellite-map .leaflet-control-zoom a {
+  color: var(--ink);
 }
-.satellite-map .sat-label-reserved span,
-.satellite-map .sat-label-sold span {
-  color: #fff;
-}
-.satellite-map .sat-label-unavailable span {
-  color: var(--grey);
-}
-.satellite-map .sat-label-faint span {
-  opacity: 0.3;
-}
-.satellite-map .sat-label-area span {
-  font-size: max(6px, var(--area-text, 12px));
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--grey);
-}
-.satellite-map[data-labels="off"] .sat-label {
-  display: none;
-}
-.satellite-map .sat-north {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  padding: 5px 7px 4px;
-  border-radius: 6px;
+
+.satellite-map .leaflet-control-scale-line {
+  border: 1.5px solid var(--ink);
+  border-top: 0;
   background: rgb(255 255 255 / 0.9);
   color: var(--ink);
-  font: 600 10px/1 var(--font-mono);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
-}
-.satellite-map .sat-north path {
-  fill: var(--ink);
-}
-.satellite-map .leaflet-control-scale-line {
-  border-color: var(--ink);
-  background: rgb(255 255 255 / 0.85);
-  color: var(--ink);
-  font: 500 10px/1.4 var(--font-mono);
+  font: 500 10px/1.5 var(--font-mono);
+  padding: 0 6px;
 }
 
 /* Printing (reports): just the page, no menu, on white, with tables kept whole where possible. */

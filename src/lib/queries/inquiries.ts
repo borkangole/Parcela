@@ -2,8 +2,9 @@
 import "server-only";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { BLOCKS } from "@/data/costa-preciosa";
-import { agents, blocks, inquiries, lots, projects } from "@/db/schema";
+import { planOrder } from "@/data/projects";
+import { agents, blocks, inquiries, lots } from "@/db/schema";
+import { getProjects } from "@/lib/project";
 import type { LotStatus } from "@/components/lots/lot-status";
 import { type InquirySource, type InquiryStatus, isOpen, normalizePhone } from "@/lib/inquiries";
 
@@ -25,7 +26,7 @@ export type InquiryRow = {
   sharedWith: string[];
 };
 
-export type LotOption = { id: string; code: string; block: string | null; status: LotStatus };
+export type LotOption = { id: string; code: string; block: string | null; status: LotStatus; /** Project name. */ project: string };
 export type AgentOption = { id: string; name: string };
 
 /** Every inquiry, or one agent's. Newest activity first. */
@@ -74,18 +75,21 @@ export async function getInquiries(onlyAgentId?: string): Promise<InquiryRow[]> 
   });
 }
 
-/** Saleable lots for the lot picker, in plan order. */
+/** Saleable lots in every project, for the lot pickers: project by project, in plan order. */
 export async function getLotOptions(): Promise<LotOption[]> {
-  const [project] = await db.select({ id: projects.id }).from(projects).orderBy(asc(projects.createdAt)).limit(1);
-  if (!project) return [];
+  const list = await getProjects();
   const rows = await db
-    .select({ id: lots.id, code: lots.code, block: blocks.name, status: lots.status })
+    .select({ id: lots.id, code: lots.code, block: blocks.name, status: lots.status, projectId: lots.projectId })
     .from(lots)
     .leftJoin(blocks, eq(blocks.id, lots.blockId))
-    .where(and(eq(lots.projectId, project.id), eq(lots.type, "SALEABLE")));
-  const order = new Map<string, number>();
-  BLOCKS.forEach((b, bi) => b.lots.forEach(([letter], li) => order.set(`466-${letter}`, bi * 100 + li)));
-  return rows.sort((a, b) => (order.get(a.code) ?? 1e6) - (order.get(b.code) ?? 1e6));
+    .where(eq(lots.type, "SALEABLE"));
+  return list.flatMap((p) => {
+    const order = planOrder(p.plan);
+    return rows
+      .filter((r) => r.projectId === p.id)
+      .sort((a, b) => (order.get(a.code) ?? 1e6) - (order.get(b.code) ?? 1e6))
+      .map(({ projectId: _, ...r }) => ({ ...r, project: p.name }));
+  });
 }
 
 export async function getActiveAgents(): Promise<AgentOption[]> {

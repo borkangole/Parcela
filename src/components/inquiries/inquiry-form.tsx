@@ -75,8 +75,13 @@ export function InquiryForm({
   // Lots to offer: available ones, plus the one already picked (whatever its status).
   // Admins see every lot, with its status.
   const pickable = lots.filter((l) => agents || l.status === "AVAILABLE" || l.id === inquiry?.lotId);
+  // Grouped by block, and by project when there's more than one.
+  const manyProjects = new Set(lots.map((l) => l.project)).size > 1;
   const byBlock = new Map<string, LotOption[]>();
-  for (const l of pickable) byBlock.set(l.block ?? "Other", [...(byBlock.get(l.block ?? "Other") ?? []), l]);
+  for (const l of pickable) {
+    const key = `${manyProjects ? `${l.project} · ` : ""}Block ${l.block ?? "Other"}`;
+    byBlock.set(key, [...(byBlock.get(key) ?? []), l]);
+  }
 
   // [day, label] pairs for the quick buttons.
   const quick: [string, string][] = [
@@ -123,7 +128,7 @@ export function InquiryForm({
         >
           <option value="">Not decided yet</option>
           {[...byBlock.entries()].map(([block, ls]) => (
-            <optgroup key={block} label={`Block ${block}`}>
+            <optgroup key={block} label={block}>
               {ls.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.code}

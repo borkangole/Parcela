@@ -8,7 +8,7 @@ import { type LotStatus, STATUS_LABEL, StatusSwatch } from "@/components/lots/lo
 import { Chip, Chips } from "@/components/app/chips";
 import { SiteMapPanel } from "@/components/lots/site-map-panel";
 import { Input } from "@/components/ui/input";
-import { BLOCKS } from "@/data/costa-preciosa";
+import { planFor, shortLotCode } from "@/data/projects";
 import { formatNumber, formatPrice } from "@/lib/format";
 import type { Placement } from "@/lib/geo";
 import type { LotEvent, LotRow } from "@/lib/queries/lots";
@@ -22,12 +22,14 @@ export function LotsWorkspace({
   lots,
   events,
   placement,
+  project,
   initialLot,
   canManage,
 }: {
   lots: LotRow[];
   events: LotEvent[];
   placement: Placement;
+  project: string;
   initialLot: string | null;
   canManage: boolean;
 }) {
@@ -36,14 +38,15 @@ export function LotsWorkspace({
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(initialLot);
 
-  const q = query.trim().toUpperCase().replace(/^466-?/, "");
+  const blocks = planFor(project)?.blocks ?? [];
+  const q = shortLotCode(query.trim().toUpperCase());
   const shown = useMemo(
     () =>
       lots.filter(
         (l) =>
           (status === "ALL" || l.status === status) &&
           (block === "ALL" || l.block === block) &&
-          (!q || l.code.replace("466-", "") === q || l.code.replace("466-", "").startsWith(q)),
+          (!q || shortLotCode(l.code).toUpperCase().startsWith(q)),
       ),
     [lots, status, block, q],
   );
@@ -63,7 +66,7 @@ export function LotsWorkspace({
   // Keep the address bar in step, so an open lot can be bookmarked or shared.
   function openLot(code: string | null) {
     setOpen(code);
-    const url = code ? `?lot=${code.replace("466-", "")}` : window.location.pathname;
+    const url = code ? `?lot=${shortLotCode(code)}` : window.location.pathname;
     window.history.replaceState(null, "", url);
   }
 
@@ -81,6 +84,7 @@ export function LotsWorkspace({
         size="large"
         lots={lots}
         placement={placement}
+        project={project}
         selected={open}
         onSelect={openLot}
         dimmed={dimmed}
@@ -106,7 +110,7 @@ export function LotsWorkspace({
               <Chip active={block === "ALL"} onClick={() => setBlock("ALL")}>
                 All blocks
               </Chip>
-              {BLOCKS.map((b) => (
+              {blocks.map((b) => (
                 <Chip key={b.name} active={block === b.name} onClick={() => setBlock(b.name)}>
                   {b.name}
                 </Chip>
@@ -118,8 +122,8 @@ export function LotsWorkspace({
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Find a lot, e.g. E or KK"
-              aria-label="Find a lot by its letter"
+              placeholder={`Find a lot, e.g. ${shortLotCode(blocks[0]?.lots[0]?.code ?? "")}`}
+              aria-label="Find a lot by its code"
               className="h-9 pl-8"
             />
           </div>

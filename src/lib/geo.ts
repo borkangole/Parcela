@@ -1,14 +1,14 @@
-// Putting the surveyor's plan on the real map.
+// Putting a surveyor's plan on the real map.
 //
-// The plan is in metres (x east, y south, origin top-left, north up). A placement says
+// A plan is in metres (x east, y south, origin top-left, north up). A placement says
 // where the plan's centre is on Earth and how far it is turned. Over a site this small
-// (about 240 m), treating the ground as flat is accurate to well under a centimetre.
-import { MAP_SIZE } from "@/data/costa-preciosa-map";
+// (a few hundred metres), treating the ground as flat is accurate to well under a centimetre.
+import type { Placement } from "@/data/plan-types";
 
-export type Placement = { lat: number; lng: number; rotation: number };
+export type { Placement };
 export type LatLng = [lat: number, lng: number];
+export type PlanSize = { width: number; height: number };
 
-const CENTRE = { x: MAP_SIZE.width / 2, y: MAP_SIZE.height / 2 };
 const RAD = Math.PI / 180;
 
 /** Metres in one degree of latitude and of longitude, at this latitude (WGS 84). */
@@ -21,9 +21,9 @@ function metresPerDegree(lat: number) {
 }
 
 /** A point on the plan, in metres, to latitude and longitude. */
-export function planToLatLng(placement: Placement, [x, y]: [number, number]): LatLng {
-  const east = x - CENTRE.x;
-  const north = CENTRE.y - y;
+export function planToLatLng(placement: Placement, size: PlanSize, [x, y]: [number, number]): LatLng {
+  const east = x - size.width / 2;
+  const north = size.height / 2 - y;
   // Turn clockwise by `rotation` degrees, like a compass bearing.
   const t = placement.rotation * RAD;
   const e = east * Math.cos(t) + north * Math.sin(t);
@@ -32,7 +32,7 @@ export function planToLatLng(placement: Placement, [x, y]: [number, number]): La
   return [placement.lat + n / m.lat, placement.lng + e / m.lng];
 }
 
-/** "M x y L x y … Z" (as in costa-preciosa-map.ts) to plan points. */
+/** "M x y L x y … Z" (as in the *-map.ts files) to plan points. */
 export function parsePath(d: string): [number, number][] {
   const nums = d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
   const points: [number, number][] = [];
@@ -40,12 +40,12 @@ export function parsePath(d: string): [number, number][] {
   return points;
 }
 
-export function shapeToLatLngs(placement: Placement, path: string): LatLng[] {
-  return parsePath(path).map((p) => planToLatLng(placement, p));
+export function shapeToLatLngs(placement: Placement, size: PlanSize, path: string): LatLng[] {
+  return parsePath(path).map((p) => planToLatLng(placement, size, p));
 }
 
 /** The plan's four corners on the map, for zooming to fit. */
-export function planCorners(placement: Placement): LatLng[] {
-  const { width: w, height: h } = MAP_SIZE;
-  return ([[0, 0], [w, 0], [w, h], [0, h]] as [number, number][]).map((p) => planToLatLng(placement, p));
+export function planCorners(placement: Placement, size: PlanSize): LatLng[] {
+  const { width: w, height: h } = size;
+  return ([[0, 0], [w, 0], [w, h], [0, h]] as [number, number][]).map((p) => planToLatLng(placement, size, p));
 }

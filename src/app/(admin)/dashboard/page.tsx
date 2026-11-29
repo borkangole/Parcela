@@ -11,6 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatLongDate, formatNumber, formatPeso, formatShortDate } from "@/lib/format";
 import { type LotStatus } from "@/components/lots/lot-status";
 import { formatDay, todayInManila } from "@/lib/dates";
+import { shortLotCode } from "@/data/projects";
+import { getCurrentProject } from "@/lib/project";
 import { getUpcomingDue } from "@/lib/queries/contracts";
 import {
   getFollowUpsDue,
@@ -37,13 +39,23 @@ const ORDER: LotStatus[] = ["SOLD", "RESERVED", "AVAILABLE", "UNAVAILABLE"];
 async function Dashboard() {
   await connection();
   const today = todayInManila();
+  const project = await getCurrentProject();
+  if (!project) {
+    return (
+      <Panel title="No project yet">
+        <p className="text-[0.875rem] text-grey">
+          The database has no project. Run <code className="text-ink">npm run db:seed</code> to load the subdivisions.
+        </p>
+      </Panel>
+    );
+  }
   const [inventory, ledger, due, trend, followUps, lapsed] = await Promise.all([
-    getProjectLots(),
-    getLedger(),
-    getUpcomingDue(7),
-    getMonthlyTrend(),
+    getProjectLots(project),
+    getLedger(project.id),
+    getUpcomingDue(project.id, 7),
+    getMonthlyTrend(project.id),
     getFollowUpsDue(today),
-    getLapsedReservations(today),
+    getLapsedReservations(today, project.id),
   ]);
 
   if (!inventory) {
@@ -67,7 +79,7 @@ async function Dashboard() {
   return (
     <div className="dash-enter space-y-6">
       <PageTitle eyebrow="Dashboard" title={inventory.project.name}>
-        {formatLongDate(new Date())} · {total} saleable lots in 5 blocks
+        {formatLongDate(new Date())} · {total} saleable lots in {project.plan.blocks.length} blocks
       </PageTitle>
 
       {/* Row 1: sales trend, and a small map of the lots (the full map lives on the Lots page) */}
@@ -78,7 +90,7 @@ async function Dashboard() {
         >
           <SalesBarChart data={trend} />
         </Panel>
-        <SiteMapPanel lots={inventory.lots} placement={inventory.placement} />
+        <SiteMapPanel lots={inventory.lots} placement={inventory.placement} project={project.slug} />
       </div>
 
       {/* Row 2: the money ledger */}
@@ -226,7 +238,7 @@ async function Dashboard() {
                   <StatusSwatch status="UNAVAILABLE" className="mt-1" />
                   <div>
                     <p className="font-medium text-ink">
-                      <Link href={`/lots?lot=${l.code.replace("466-", "")}`} className="underline-offset-4 hover:underline">
+                      <Link href={`/lots?lot=${shortLotCode(l.code)}`} className="underline-offset-4 hover:underline">
                         Lot {l.code}
                       </Link>{" "}
                       is on hold

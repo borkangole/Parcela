@@ -42,6 +42,8 @@ const updatedAt = () =>
 export const projects = pgTable("projects", {
   id: id(),
   name: text("name").notNull().unique(),
+  // Links this project to its plan in src/data/projects.ts. Set by the seed; never changes.
+  slug: text("slug").unique(),
   location: text("location"),
   grossArea: sqm("gross_area").notNull(),
   notes: text("notes"),
