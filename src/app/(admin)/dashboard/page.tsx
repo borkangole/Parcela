@@ -112,7 +112,10 @@ async function Dashboard() {
         </Panel>
       </div>
 
-      {/* Row 3: the lots, what's due, and what needs doing */}
+      {/* Row 3: every subdivision on one map */}
+      <AllSitesMapPanel sites={sites} />
+
+      {/* Row 4: the lots, what's due, and what needs doing */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Panel title="Inventory">
           <p className="text-[2.75rem] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">
@@ -247,9 +250,6 @@ async function Dashboard() {
           )}
         </Panel>
       </div>
-
-      {/* Row 4: every subdivision on one map */}
-      <AllSitesMapPanel sites={sites} />
     </div>
   );
 }
