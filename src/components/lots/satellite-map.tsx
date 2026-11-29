@@ -14,7 +14,7 @@ import { shortLotCode } from "@/data/projects";
 import { type Placement, planCorners, planToLatLng, shapeToLatLngs } from "@/lib/geo";
 import { cn } from "@/lib/utils";
 import type { LotStatus } from "./lot-status";
-import { type Lot, LotReadout, type MapSelection } from "./site-map";
+import { type Lot, LotReadout, MAP_HEIGHT, type MapSelection } from "./site-map";
 
 const KEY = process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
 const SERVICE = "https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer";
@@ -53,8 +53,8 @@ const OTHER_NAME: Partial<Record<NonNullable<MapShape["kind"]>, string>> = { EXC
 // so letters grow when you zoom in.
 const LOT_TEXT_M = 2.6;
 const AREA_TEXT_M = 2.6;
-// Keep in step with the loading placeholder in site-map-panel.tsx.
-const HEIGHT = { compact: "h-[20rem]", large: "h-[26rem] sm:h-[34rem]" } as const;
+// The same height as the plan view (MAP_HEIGHT in site-map.tsx), so switching views doesn't jump.
+const HEIGHT = MAP_HEIGHT;
 
 export function SatelliteMap({
   plan,
@@ -254,8 +254,9 @@ export function SatelliteMap({
 
   return (
     <div>
-      <div className="relative isolate overflow-hidden rounded-md border border-border/80 bg-ink-2">
-        <div ref={box} className={cn("satellite-map w-full", HEIGHT[size])} aria-label={`Satellite map of ${plan.name}`} />
+      {/* The height goes on the frame (border included), so it matches the plan view exactly. */}
+      <div className={cn("relative isolate overflow-hidden rounded-md border border-border/80 bg-ink-2", HEIGHT[size])}>
+        <div ref={box} className="satellite-map h-full w-full" aria-label={`Satellite map of ${plan.name}`} />
 
         <label className="absolute top-3 left-14 z-[1000] flex items-center gap-2 rounded-md bg-white/90 px-2.5 py-1.5 text-[0.75rem] text-ink shadow-sm">
           Plan

@@ -69,7 +69,7 @@ export function SiteMapPanel({
       </div>
 
       {view === "plan" ? (
-        <SiteMap plan={plan} lots={lots} size={size} {...selection} />
+        <SiteMap key={plan.slug} plan={plan} lots={lots} size={size} {...selection} />
       ) : (
         // Keyed by project, so switching projects starts a fresh map framed on the new site.
         <SatelliteMap key={plan.slug} plan={plan} lots={lots} placement={placement} size={size} {...selection} />
