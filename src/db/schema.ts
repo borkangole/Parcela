@@ -22,6 +22,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
+import type { ContractDefaults } from "../lib/contract-defaults";
 
 export * from "./auth-schema";
 
@@ -49,6 +50,9 @@ export const projects = pgTable("projects", {
   mapLat: numeric("map_lat", { precision: 10, scale: 7 }),
   mapLng: numeric("map_lng", { precision: 10, scale: 7 }),
   mapRotation: numeric("map_rotation", { precision: 6, scale: 2 }).notNull().default("0"),
+  // The standard terms a new contract starts from, set on the Settings page.
+  // Empty until someone saves them; until then the app uses DEFAULT_TERMS (src/data/terms.ts).
+  contractDefaults: jsonb("contract_defaults").$type<Partial<ContractDefaults>>(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsUpDown, LogOut, Smartphone } from "lucide-react";
+import { ChevronsUpDown, KeyRound, LogOut, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -59,6 +59,10 @@ export function UserMenu({ user }: { user: MenuUser }) {
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
+            <DropdownMenuItem render={<Link href="/settings#account" />} className="gap-2 px-2 py-1.5">
+              <KeyRound />
+              Change password
+            </DropdownMenuItem>
             <DropdownMenuItem render={<Link href="/agent" />} className="gap-2 px-2 py-1.5">
               <Smartphone />
               Preview the agent view

@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createContract } from "@/actions/contracts";
 import { Button } from "@/components/ui/button";
+import { Field, Money, Section, Select, Suffix, Toggle } from "@/components/forms/fields";
 import { Input } from "@/components/ui/input";
-import { DEFAULT_TERMS } from "@/data/terms";
+import type { ContractDefaults } from "@/lib/contract-defaults";
 import { TAX_PARTIES, TAX_PARTY_LABEL, TAXES, type TaxParty } from "@/lib/contracts";
 import { addDays, formatDay } from "@/lib/dates";
 import { formatNumber, formatPesoExact } from "@/lib/format";
@@ -32,6 +33,7 @@ export function NewContractForm({
   inquiry,
   startLotId,
   today,
+  defaults,
 }: {
   lots: LotChoice[];
   buyers: BuyerChoice[];
@@ -39,6 +41,8 @@ export function NewContractForm({
   inquiry: { id: string; clientName: string; phone: string | null; agentId: string; lotId: string | null } | null;
   startLotId?: string;
   today: string;
+  /** The standard terms from the Settings page. */
+  defaults: ContractDefaults;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -54,24 +58,24 @@ export function NewContractForm({
 
   // ── Terms
   const [price, setPrice] = useState(lot?.totalPrice ? trim(Number(lot.totalPrice)) : "");
-  const [reservationFee, setReservationFee] = useState(String(DEFAULT_TERMS.reservationFee));
+  const [reservationFee, setReservationFee] = useState(String(defaults.reservationFee));
   const [reservedOn, setReservedOn] = useState(today);
   const [holdsUntil, setHoldsUntil] = useState<string | null>(null); // null = follow the default
   const [dpMode, setDpMode] = useState<"percent" | "amount">("percent");
-  const [dpValue, setDpValue] = useState(String(DEFAULT_TERMS.downPaymentPercent));
-  const [rfInDp, setRfInDp] = useState(true);
-  const [dpMonths, setDpMonths] = useState(String(DEFAULT_TERMS.downPaymentMonths));
+  const [dpValue, setDpValue] = useState(String(defaults.downPaymentPercent));
+  const [rfInDp, setRfInDp] = useState(defaults.reservationInDownPayment);
+  const [dpMonths, setDpMonths] = useState(String(defaults.downPaymentMonths));
   const [dpFirst, setDpFirst] = useState<string | null>(null);
-  const [plan, setPlan] = useState<"monthly" | "full">(DEFAULT_TERMS.termMonths > 0 ? "monthly" : "full");
-  const [termMonths, setTermMonths] = useState(String(DEFAULT_TERMS.termMonths || 36));
-  const [interest, setInterest] = useState(String(DEFAULT_TERMS.interestRate));
+  const [plan, setPlan] = useState<"monthly" | "full">(defaults.termMonths > 0 ? "monthly" : "full");
+  const [termMonths, setTermMonths] = useState(String(defaults.termMonths || 36));
+  const [interest, setInterest] = useState(String(defaults.interestRate));
   const [balanceFirst, setBalanceFirst] = useState<string | null>(null);
-  const [penalty, setPenalty] = useState(String(DEFAULT_TERMS.penaltyRate));
+  const [penalty, setPenalty] = useState(String(defaults.penaltyRate));
   const [taxes, setTaxes] = useState<Record<(typeof TAXES)[number][0], TaxParty>>({
-    cgtPaidBy: DEFAULT_TERMS.cgtPaidBy,
-    dstPaidBy: DEFAULT_TERMS.dstPaidBy,
-    transferTaxPaidBy: DEFAULT_TERMS.transferTaxPaidBy,
-    registrationFeesPaidBy: DEFAULT_TERMS.registrationFeesPaidBy,
+    cgtPaidBy: defaults.cgtPaidBy,
+    dstPaidBy: defaults.dstPaidBy,
+    transferTaxPaidBy: defaults.transferTaxPaidBy,
+    registrationFeesPaidBy: defaults.registrationFeesPaidBy,
   });
 
   function pickLot(id: string) {
@@ -82,8 +86,8 @@ export function NewContractForm({
 
   // Dates follow the reservation day until someone sets them by hand.
   const months = Math.max(1, Math.floor(Number(dpMonths) || 1));
-  const holds = holdsUntil ?? addDays(reservedOn, DEFAULT_TERMS.reservationDays);
-  const dpFirstDue = dpFirst ?? addDays(reservedOn, DEFAULT_TERMS.reservationDays);
+  const holds = holdsUntil ?? addDays(reservedOn, defaults.reservationDays);
+  const dpFirstDue = dpFirst ?? addDays(reservedOn, defaults.reservationDays);
   const balanceFirstDue = balanceFirst ?? addMonths(dpFirstDue, months);
 
   // ── The schedule, live
@@ -462,112 +466,6 @@ function ScheduleList({ lines }: { lines: ReturnType<typeof buildSchedule>["line
 }
 
 // ─────────────────────────── Form pieces ───────────────────────────
-
-function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="space-y-4 rounded-lg border border-border/80 bg-card p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[0.875rem] font-semibold text-ink">{title}</h2>
-        {aside}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Field({
-  label,
-  htmlFor,
-  note,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  note?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={htmlFor} className="block text-[0.8125rem] font-medium text-ink">
-        {label}
-      </label>
-      {children}
-      {note ? <p className="text-[0.75rem] text-grey tabular-nums">{note}</p> : null}
-    </div>
-  );
-}
-
-function Select(props: React.ComponentProps<"select">) {
-  return (
-    <select
-      {...props}
-      className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
-    />
-  );
-}
-
-function Money({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <div className="relative">
-      <span aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[0.875rem] text-grey">
-        ₱
-      </span>
-      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} inputMode="decimal" className="h-9 pl-7 tabular-nums" />
-    </div>
-  );
-}
-
-function Suffix({
-  id,
-  value,
-  onChange,
-  suffix,
-  className,
-}: {
-  id: string;
-  value: string;
-  onChange: (v: string) => void;
-  suffix: string;
-  className?: string;
-}) {
-  return (
-    <div className={cn("relative", className)}>
-      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} inputMode="decimal" className="h-9 pr-24 tabular-nums" />
-      <span aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[0.8125rem] text-grey">
-        {suffix}
-      </span>
-    </div>
-  );
-}
-
-function Toggle({
-  value,
-  onChange,
-  options,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  options: readonly (readonly [string, string])[];
-}) {
-  return (
-    <div role="group" className="inline-flex rounded-md border border-border/80 bg-muted/50 p-0.5">
-      {options.map(([v, label]) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={value === v}
-          onClick={() => onChange(v)}
-          className={cn(
-            "h-7 rounded-[5px] px-2.5 text-[0.75rem] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            value === v ? "bg-card text-ink shadow-xs" : "text-grey hover:text-ink",
-          )}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (

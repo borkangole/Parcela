@@ -12,6 +12,7 @@ import { todayInManila } from "@/lib/dates";
 import { getActiveAgents } from "@/lib/queries/inquiries";
 import { getBuyers } from "@/lib/queries/contracts";
 import { getLotsPage } from "@/lib/queries/lots";
+import { getContractDefaults } from "@/lib/queries/settings";
 import { requirePermission } from "@/lib/session";
 import { NewContractForm } from "./new-contract-form";
 
@@ -28,7 +29,13 @@ export default function NewContractPage({ searchParams }: PageProps<"/contracts/
 async function NewContract({ searchParams }: Pick<PageProps<"/contracts/new">, "searchParams">) {
   await connection();
   await requirePermission({ contract: ["create"] });
-  const [data, buyers, agents, params] = await Promise.all([getLotsPage(), getBuyers(), getActiveAgents(), searchParams]);
+  const [data, buyers, agents, params, defaults] = await Promise.all([
+    getLotsPage(),
+    getBuyers(),
+    getActiveAgents(),
+    searchParams,
+    getContractDefaults(),
+  ]);
 
   const available = (data?.lots ?? [])
     .filter((l) => l.status === "AVAILABLE")
@@ -64,6 +71,7 @@ async function NewContract({ searchParams }: Pick<PageProps<"/contracts/new">, "
           inquiry={inquiry}
           startLotId={startLot?.id}
           today={todayInManila()}
+          defaults={defaults}
         />
       )}
     </div>

@@ -1,0 +1,36 @@
+// The standard terms a new contract starts from. Shared by the Settings page (to edit them),
+// the server (to check and save them) and the contract form (to pre-fill it).
+import { z } from "zod";
+import { DEFAULT_TERMS } from "../data/terms";
+
+const party = z.enum(["SELLER", "BUYER", "SHARED"]);
+const num = (label: string, min: number, max: number, whole = false) =>
+  z.coerce
+    .number({ message: `Enter the ${label}.` })
+    .refine((n) => Number.isFinite(n), `Enter the ${label}.`)
+    .refine((n) => !whole || Number.isInteger(n), `The ${label} must be a whole number.`)
+    .refine((n) => n >= min && n <= max, `The ${label} must be from ${min} to ${max}.`);
+
+export const ContractDefaultsSchema = z
+  .object({
+    reservationFee: num("reservation fee", 0, 10_000_000),
+    reservationDays: num("days a reservation holds", 1, 365, true),
+    downPaymentPercent: num("down payment", 0, 100),
+    reservationInDownPayment: z.boolean(),
+    downPaymentMonths: num("down payment months", 1, 36, true),
+    termMonths: num("term", 0, 240, true),
+    interestRate: num("interest rate", 0, 36),
+    penaltyRate: num("late penalty", 0, 10),
+    cgtPaidBy: party,
+    dstPaidBy: party,
+    transferTaxPaidBy: party,
+    registrationFeesPaidBy: party,
+  })
+  .strict();
+
+export type ContractDefaults = z.infer<typeof ContractDefaultsSchema>;
+
+/** What's saved, filled in with the built-in placeholders for anything missing. */
+export function withDefaults(saved: Partial<ContractDefaults> | null | undefined): ContractDefaults {
+  return { ...DEFAULT_TERMS, ...(saved ?? {}) };
+}

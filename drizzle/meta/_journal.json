@@ -50,6 +50,13 @@
       "when": 1795946356800,
       "tag": "0006_one_commission_per_sale",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795949098226,
+      "tag": "0007_contract_defaults",
+      "breakpoints": true
     }
   ]
 }

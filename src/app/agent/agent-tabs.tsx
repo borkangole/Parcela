@@ -1,7 +1,7 @@
 "use client";
 
-// The two tabs at the bottom of an agent's phone: their inquiries, and the available lots.
-import { LandPlot, MessageSquareText } from "lucide-react";
+// The tabs at the bottom of an agent's phone: their inquiries, the available lots, their account.
+import { CircleUserRound, LandPlot, MessageSquareText } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { href: "/agent", label: "Inquiries", icon: MessageSquareText },
   { href: "/agent/lots", label: "Lots", icon: LandPlot },
+  { href: "/agent/account", label: "Account", icon: CircleUserRound },
 ];
 
 export function AgentTabs() {
@@ -18,7 +19,7 @@ export function AgentTabs() {
       aria-label="Agent"
       className="fixed inset-x-0 bottom-0 z-20 border-t border-border/80 bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
     >
-      <ul className="mx-auto grid max-w-xl grid-cols-2">
+      <ul className="mx-auto grid max-w-xl grid-cols-3">
         {TABS.map((t) => {
           const active = pathname === t.href;
           return (

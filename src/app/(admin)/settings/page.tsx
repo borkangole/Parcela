@@ -1,19 +1,46 @@
-import { ComingNext } from "@/components/app/coming-next";
+// Settings: the standard contract terms, the commission rule, the project, and your account.
+import type { Metadata } from "next";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { PageTitle } from "@/components/app/page-header";
+import { PeopleSkeleton } from "@/components/people/people-skeleton";
+import { todayInManila } from "@/lib/dates";
+import { ROLE_LABELS, type RoleName } from "@/lib/permissions";
+import { getCommissionRule } from "@/lib/queries/commissions";
+import { getProjectSettings } from "@/lib/queries/settings";
+import { requirePermission } from "@/lib/session";
+import { SettingsWorkspace } from "./settings-workspace";
 
-export const metadata = { title: "Settings | Parcela" };
+export const metadata: Metadata = { title: "Settings | Parcela" };
 
 export default function SettingsPage() {
   return (
-    <ComingNext
-      section="System"
-      title="Settings"
-      step="Step 8"
-      summary={"Company-wide rules."}
-      points={[
-        "Commission rules: rate, % of price or % collected, when it's earned",
-        "Default payment terms and late penalties",
-        "Project details for Costa Preciosa",
-      ]}
-    />
+    <Suspense fallback={<PeopleSkeleton />}>
+      <Settings />
+    </Suspense>
+  );
+}
+
+async function Settings() {
+  await connection();
+  const user = await requirePermission({ settings: ["manage"] });
+  const [project, rule] = await Promise.all([getProjectSettings(), getCommissionRule()]);
+
+  return (
+    <div className="dash-enter">
+      <PageTitle eyebrow="System" title="Settings">
+        The company&apos;s standard terms, and your own account.
+      </PageTitle>
+      <SettingsWorkspace
+        project={project}
+        rule={rule}
+        today={todayInManila()}
+        me={{
+          name: user.name,
+          email: user.email,
+          role: ROLE_LABELS[(user.role as RoleName) ?? "agent"] ?? user.role ?? "",
+        }}
+      />
+    </div>
   );
 }
