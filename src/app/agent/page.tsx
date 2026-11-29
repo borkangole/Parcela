@@ -84,6 +84,7 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
         lots={lots}
         today={todayInManila()}
         startLotId={startLot?.status === "AVAILABLE" ? startLot.id : undefined}
+        startOpenId={typeof params.open === "string" && rows.some((r) => r.id === params.open) ? params.open : undefined}
       />
       <MyCommissions rows={commissions} />
     </div>

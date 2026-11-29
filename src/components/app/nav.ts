@@ -1,6 +1,7 @@
 // The admin menu: one place to add, rename or reorder pages.
 import {
   Banknote,
+  CalendarDays,
   ChartColumn,
   Contact,
   FileSignature,
@@ -22,6 +23,7 @@ export const NAV: NavSection[] = [
     label: "Overview",
     items: [
       { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+      { title: "Calendar", href: "/calendar", icon: CalendarDays },
       { title: "Reports", href: "/reports", icon: ChartColumn },
     ],
   },

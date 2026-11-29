@@ -56,6 +56,7 @@ export type ContractRow = {
   buyerName: string;
   buyerPhone: string | null;
   lotCode: string;
+  agentId: string | null;
   agentName: string | null;
   price: number; // centavos
   total: number; // everything scheduled, centavos
@@ -81,6 +82,7 @@ export async function getContracts(): Promise<ContractRow[]> {
       buyerName: buyers.fullName,
       buyerPhone: buyers.phone,
       lotCode: lots.code,
+      agentId: contracts.agentId,
       agentName: agents.fullName,
       price: contracts.totalPrice,
       penaltyRate: contracts.penaltyRate,
@@ -110,6 +112,7 @@ export async function getContracts(): Promise<ContractRow[]> {
       buyerName: r.buyerName,
       buyerPhone: r.buyerPhone,
       lotCode: r.lotCode,
+      agentId: r.agentId,
       agentName: r.agentName,
       price: cents(r.price),
       total: alloc.reduce((s, l) => s + l.amount, 0),

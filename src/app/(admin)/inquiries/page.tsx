@@ -45,6 +45,7 @@ async function Inquiries({ searchParams }: Pick<PageProps<"/inquiries">, "search
         agents={agents}
         today={today}
         initialShow={params.show === "due" ? "DUE" : "OPEN"}
+        initialOpen={typeof params.open === "string" && rows.some((r) => r.id === params.open) ? params.open : undefined}
       />
     </div>
   );

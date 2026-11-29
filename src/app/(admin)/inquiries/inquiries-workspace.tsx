@@ -22,6 +22,7 @@ export function InquiriesWorkspace({
   agents,
   today,
   initialShow,
+  initialOpen,
 }: {
   inquiries: InquiryRow[];
   events: AuditEvent[];
@@ -29,11 +30,13 @@ export function InquiriesWorkspace({
   agents: AgentOption[];
   today: string;
   initialShow: Show;
+  /** Open this inquiry's panel on arrival (from the calendar: /inquiries?open=…). */
+  initialOpen?: string;
 }) {
   const [show, setShow] = useState<Show>(initialShow);
   const [agent, setAgent] = useState("");
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initialOpen ?? null);
 
   const due = (r: InquiryRow) => isOpen(r.status) && r.followUpOn !== null && r.followUpOn <= today;
   const match: Record<Show, (r: InquiryRow) => boolean> = {

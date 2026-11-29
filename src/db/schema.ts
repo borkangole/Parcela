@@ -355,6 +355,44 @@ export const commissions = pgTable(
   (t) => [uniqueIndex("commissions_contract_unique").on(t.contractId)],
 );
 
+// ─────────────────────────── Calendar ───────────────────────────
+
+// Events people add themselves. Payment due dates, reservation expiries, follow-ups and
+// commissions also show on the calendar, but they come from their own tables, not this one.
+export const eventKind = pgEnum("event_kind", [
+  "SITE_VISIT", // a tripping: showing the lots to a prospect
+  "SIGNING", // signing a contract or deed
+  "MEETING",
+  "OTHER",
+]);
+
+export const events = pgTable(
+  "events",
+  {
+    id: id(),
+    kind: eventKind("kind").notNull().default("SITE_VISIT"),
+    title: text("title").notNull(),
+    // A calendar day in Manila, and optional times ("14:30"), so all-day events need no clock.
+    day: date("day", { mode: "string" }).notNull(),
+    startTime: text("start_time"),
+    endTime: text("end_time"),
+    place: text("place"),
+    notes: text("notes"),
+    // Who it's for. An agent sees events assigned to them and events for everyone.
+    agentId: text("agent_id").references(() => agents.id),
+    forEveryone: boolean("for_everyone").notNull().default(false),
+    // Optional links, so the event opens the client or the sale it's about.
+    inquiryId: text("inquiry_id").references(() => inquiries.id),
+    contractId: text("contract_id").references(() => contracts.id),
+    lotId: text("lot_id").references(() => lots.id),
+    createdById: text("created_by_id").references(() => user.id),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("events_day_idx").on(t.day), index("events_agent_idx").on(t.agentId)],
+);
+
 // ─────────────────────────── Audit ───────────────────────────
 
 export const auditLogs = pgTable(

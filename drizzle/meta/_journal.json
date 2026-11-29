@@ -57,6 +57,13 @@
       "when": 1795949098226,
       "tag": "0007_contract_defaults",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795950803114,
+      "tag": "0008_calendar_events",
+      "breakpoints": true
     }
   ]
 }

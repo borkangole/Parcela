@@ -19,6 +19,7 @@ export const statements = {
   payment: ["view", "record", "verify", "void"],
   commission: ["view", "manage"],
   report: ["view"],
+  event: ["view", "manage"], // calendar events (site visits, signings, meetings)
   settings: ["manage"], // commission rules, company settings
 } as const;
 
@@ -36,6 +37,7 @@ export const admin = ac.newRole({
   payment: ["view", "record", "verify", "void"],
   commission: ["view", "manage"],
   report: ["view"],
+  event: ["view", "manage"],
   settings: ["manage"],
 });
 
@@ -47,6 +49,7 @@ export const agent = ac.newRole({
   contract: ["view"],
   payment: ["view"],
   commission: ["view"], // their own only
+  event: ["view", "manage"], // their own only: events assigned to them or that they added
 });
 
 // More roles can be added later (for example an Accountant who verifies payments

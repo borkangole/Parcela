@@ -17,6 +17,7 @@ export function MyInquiries({
   lots,
   today,
   startLotId,
+  startOpenId,
 }: {
   firstName: string;
   inquiries: InquiryRow[];
@@ -24,8 +25,10 @@ export function MyInquiries({
   lots: LotOption[];
   today: string;
   startLotId?: string;
+  /** Open this inquiry on arrival (from the calendar: /agent?open=…). */
+  startOpenId?: string;
 }) {
-  const [open, setOpen] = useState<string | null>(startLotId ? "new" : null);
+  const [open, setOpen] = useState<string | null>(startLotId ? "new" : (startOpenId ?? null));
   const [lotForNew, setLotForNew] = useState(startLotId);
 
   const byFollowUp = (a: InquiryRow, b: InquiryRow) => (a.followUpOn ?? "9999").localeCompare(b.followUpOn ?? "9999");
