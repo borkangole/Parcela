@@ -138,13 +138,13 @@ export function SiteShowcase() {
         })}
 
         {/* North arrow and scale, in the open corner at the bottom right */}
-        <g transform="translate(338 206)" className="pointer-events-none">
+        <g transform="translate(388 226)" className="pointer-events-none">
           <path d="M0 -7 L2.6 2 L0 0.6 L-2.6 2 Z" className="fill-silver" />
           <text y={-8.6} textAnchor="middle" className="fill-silver font-mono text-[3px] font-semibold">
             N
           </text>
         </g>
-        <g transform="translate(300 220)" className="pointer-events-none">
+        <g transform="translate(354 241)" className="pointer-events-none">
           <rect x={0} y={-1.2} width={10} height={1.2} className="fill-silver" />
           <rect x={10} y={-1.2} width={10} height={1.2} className="fill-ink stroke-silver" strokeWidth={0.2} />
           {[0, 10, 20].map((m) => (

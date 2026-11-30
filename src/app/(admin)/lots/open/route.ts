@@ -1,6 +1,6 @@
 // Opens a lot from anywhere, whichever subdivision it's in: makes that subdivision the current
 // project, then shows the lot on the Lots page. Used by the dashboard, which covers every
-// subdivision at once. /lots/open?lot=3668-A-4-C-3
+// subdivision at once. /lots/open?lot=CN-07
 import { eq } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";

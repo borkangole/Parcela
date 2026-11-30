@@ -144,8 +144,8 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
             .returning({ id: buyers.id })
         )[0].id;
 
-      // Next contract number in this project's series: CP-0001, CP-0002… (SM-0001 in San
-      // Miguel). One at a time, so numbers never repeat.
+      // Next contract number in this project's series: CP-0001, CP-0002… (CN-0001 in
+      // Consolacion). One at a time, so numbers never repeat.
       const [proj] = await tx.select({ slug: projects.slug }).from(projects).where(eq(projects.id, lot.projectId));
       const prefix = planFor(proj?.slug)?.contractPrefix ?? "C";
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('contract_no'))`);

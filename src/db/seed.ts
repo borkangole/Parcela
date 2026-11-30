@@ -1,11 +1,13 @@
 // Seeds every subdivision in src/data/projects.ts: the project, its blocks and its lots.
 // Safe to run more than once: it updates existing rows instead of duplicating them,
 // and never changes a lot's status after it's created (so re-seeding can't undo a sale).
+// When a plan is redrawn, lots and blocks that are no longer on it are removed, unless a
+// contract holds the lot (those are kept, and listed).
 import "dotenv/config";
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { db } from "./index";
 import { PLANS } from "../data/projects";
-import { blocks, lots, projects } from "./schema";
+import { blocks, contracts, events, inquiries, lots, projects } from "./schema";
 
 async function main() {
   for (const plan of PLANS) {
@@ -62,6 +64,40 @@ async function main() {
 
     const saleable = lotRows.filter((l) => l.type === "SALEABLE").length;
     console.log(`Seeded ${project.name}: ${saleable} saleable lots, ${lotRows.length - saleable} other areas.`);
+
+    // Lots no longer on the plan: removed, unless a contract holds one.
+    const codes = lotRows.map((l) => l.code);
+    const stale = await db
+      .select({ id: lots.id, code: lots.code })
+      .from(lots)
+      .where(and(eq(lots.projectId, project.id), notInArray(lots.code, codes)));
+    if (stale.length) {
+      const held = await db
+        .select({ lotId: contracts.lotId, contractNo: contracts.contractNo })
+        .from(contracts)
+        .where(inArray(contracts.lotId, stale.map((l) => l.id)));
+      const heldIds = new Set(held.map((h) => h.lotId));
+      const free = stale.filter((l) => !heldIds.has(l.id)).map((l) => l.id);
+      if (free.length) {
+        // Inquiries and calendar events that pointed at an old lot keep everything but the link.
+        await db.update(inquiries).set({ lotId: null }).where(inArray(inquiries.lotId, free));
+        await db.update(events).set({ lotId: null }).where(inArray(events.lotId, free));
+        await db.delete(lots).where(inArray(lots.id, free));
+        console.log(`  Removed ${free.length} lots that are no longer on the plan.`);
+      }
+      if (held.length) {
+        const byLot = new Map(stale.map((l) => [l.id, l.code]));
+        console.warn(
+          `  Kept ${heldIds.size} old lots because contracts use them: ` +
+            held.map((h) => `${h.contractNo} (${byLot.get(h.lotId)})`).join(", ") +
+            ". If these were test sales, remove them in Drizzle Studio (npm run db:studio) or start a fresh database.",
+        );
+      }
+    }
+    // Blocks with no lots left.
+    await db.execute(
+      sql`delete from ${blocks} where ${blocks.projectId} = ${project.id} and not exists (select 1 from ${lots} where ${lots.blockId} = ${blocks.id})`,
+    );
   }
 }
 

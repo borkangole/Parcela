@@ -7,8 +7,8 @@
 import * as costaMap from "./costa-preciosa-map";
 import * as costa from "./costa-preciosa";
 import type { MapShape, ProjectPlan } from "./plan-types";
-import * as sanMiguelMap from "./san-miguel-map";
-import * as sanMiguel from "./san-miguel";
+import * as consolacionMap from "./consolacion-map";
+import * as consolacion from "./consolacion";
 
 const COSTA_ON_HOLD = "Crossed out on the area breakdown. Confirm with the owner before selling.";
 
@@ -35,24 +35,26 @@ export const COSTA_PRECIOSA: ProjectPlan = {
   map: { size: costaMap.MAP_SIZE, lots: costaMap.LOT_SHAPES, others: costaMap.OTHER_SHAPES },
 };
 
-export const SAN_MIGUEL: ProjectPlan = {
-  slug: "san-miguel-3668",
-  ...sanMiguel.PROJECT,
-  contractPrefix: "SM",
-  lotPrefix: "3668-A-",
-  placement: sanMiguel.MAP_PLACEMENT,
-  blocks: sanMiguel.BLOCKS,
-  others: sanMiguel.OTHER_AREAS,
-  map: { size: sanMiguelMap.MAP_SIZE, lots: sanMiguelMap.LOT_SHAPES, others: sanMiguelMap.OTHER_SHAPES },
+// Was "San Miguel 3668" (slug san-miguel-3668) until the master plan replaced the survey;
+// migration 0010 renames the database row.
+export const CONSOLACION: ProjectPlan = {
+  slug: "consolacion",
+  ...consolacion.PROJECT,
+  contractPrefix: "CN",
+  lotPrefix: "CN-",
+  placement: consolacion.MAP_PLACEMENT,
+  blocks: consolacion.BLOCKS,
+  others: consolacion.OTHER_AREAS,
+  map: { size: consolacionMap.MAP_SIZE, lots: consolacionMap.LOT_SHAPES, others: consolacionMap.OTHER_SHAPES },
 };
 
-export const PLANS: ProjectPlan[] = [COSTA_PRECIOSA, SAN_MIGUEL];
+export const PLANS: ProjectPlan[] = [COSTA_PRECIOSA, CONSOLACION];
 
 export function planFor(slug: string | null | undefined): ProjectPlan | undefined {
   return PLANS.find((p) => p.slug === slug);
 }
 
-/** A lot's code without its project's prefix, for labels and links: "466-E" → "E", "3668-A-4-A-1" → "4-A-1". */
+/** A lot's code without its project's prefix, for labels and links: "466-E" → "E", "CN-07" → "07". */
 export function shortLotCode(code: string): string {
   for (const p of PLANS) if (code.startsWith(p.lotPrefix)) return code.slice(p.lotPrefix.length);
   return code;
@@ -75,7 +77,7 @@ export function planOrder(plan: ProjectPlan): Map<string, number> {
 //
 // The sites are 2.4 km apart on the ground, so this isn't a map of where they are: it puts the
 // plans side by side, at the same scale and both facing north, so both read at a good size.
-// Placed so the two shapes interlock along their long diagonal edges, at least 14 m apart.
+// Placed side by side as tightly as they fit, at least 14 m apart.
 // A new subdivision needs a place here to appear in the drawing.
 
 export type OverviewPlace = {
@@ -88,9 +90,9 @@ export type OverviewPlace = {
 
 export const OVERVIEW_LAYOUT: Record<string, OverviewPlace> = {
   "costa-preciosa": { at: [0, 0], caption: [2, 104], align: "start" },
-  "san-miguel-3668": { at: [136, 28], caption: [344.5, 8], align: "end" },
+  consolacion: { at: [188, 12], caption: [330, 8], align: "end" },
 };
-export const OVERVIEW_SIZE = { width: 344.5, height: 220.14 } as const;
+export const OVERVIEW_SIZE = { width: 396.4, height: 245.8 } as const;
 
 /** The plans with a place in the overview, in order, with their places. */
 export function overviewSites(): { plan: ProjectPlan; place: OverviewPlace }[] {
