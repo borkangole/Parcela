@@ -1,6 +1,6 @@
 // One contract: the money at a glance, the full payment schedule, the people, the terms,
 // and what can be done next (extend a reservation, change the tax split, cancel).
-import { ArrowUpRight, Check } from "lucide-react";
+import { ArrowUpRight, Check, FileText } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -57,30 +57,39 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
 
   return (
     <div className="dash-enter space-y-6">
-      {/* Title */}
-      <div>
-        <p className="font-mono text-[0.6875rem] tracking-[0.2em] text-grey uppercase">
-          <Link href="/contracts" className="hover:text-ink">
-            Contracts
-          </Link>{" "}
-          / {c.contractNo}
-        </p>
-        <h1 className="mt-2 text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-ink">
-          Lot {c.lot.code} · {c.buyer.fullName}
-        </h1>
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.875rem] text-grey">
-          <ContractStatusBadge status={c.status} />
-          <span aria-hidden>·</span>
-          <span>Reserved {formatDay(c.reservedOn)}</span>
-          {c.status === "RESERVED" && holds ? (
-            <>
-              <span aria-hidden>·</span>
-              <span className={holds.late ? "font-medium text-cherry" : ""}>
-                {holds.late ? `Reservation lapsed ${formatDay(c.reservationExpiresOn!)}` : `Holds until ${formatDay(c.reservationExpiresOn!)}`}
-              </span>
-            </>
-          ) : null}
+      {/* Title, and the buyer's statement */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="font-mono text-[0.6875rem] tracking-[0.2em] text-grey uppercase">
+            <Link href="/contracts" className="hover:text-ink">
+              Contracts
+            </Link>{" "}
+            / {c.contractNo}
+          </p>
+          <h1 className="mt-2 text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-ink">
+            Lot {c.lot.code} · {c.buyer.fullName}
+          </h1>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.875rem] text-grey">
+            <ContractStatusBadge status={c.status} />
+            <span aria-hidden>·</span>
+            <span>Reserved {formatDay(c.reservedOn)}</span>
+            {c.status === "RESERVED" && holds ? (
+              <>
+                <span aria-hidden>·</span>
+                <span className={holds.late ? "font-medium text-cherry" : ""}>
+                  {holds.late ? `Reservation lapsed ${formatDay(c.reservationExpiresOn!)}` : `Holds until ${formatDay(c.reservationExpiresOn!)}`}
+                </span>
+              </>
+            ) : null}
+          </div>
         </div>
+        <Link
+          href={`/contracts/${c.id}/statement`}
+          className="inline-flex h-9 items-center gap-2 rounded-md border border-border/80 bg-card px-3 text-[0.875rem] font-medium text-ink transition-colors hover:border-silver"
+        >
+          <FileText className="size-4" />
+          Statement of account
+        </Link>
       </div>
 
       {sp.new === "1" ? (

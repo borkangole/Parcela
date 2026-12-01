@@ -3,7 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { agents, blocks, buyers, contracts, installments, lots, payments, user } from "@/db/schema";
+import { agents, blocks, buyers, contracts, installments, lots, payments, projects, user } from "@/db/schema";
 import { type AllocatedLine, allocate, type ContractStatus, labelLines, type TaxParty } from "@/lib/contracts";
 import { addDays, dateToDay, todayInManila } from "@/lib/dates";
 import type { ScheduleKind } from "@/lib/schedule";
@@ -134,10 +134,18 @@ export type ContractDetail = Awaited<ReturnType<typeof getContract>>;
 
 export async function getContract(id: string) {
   const [row] = await db
-    .select({ contract: contracts, buyer: buyers, lot: lots, block: blocks.name, agent: agents })
+    .select({
+      contract: contracts,
+      buyer: buyers,
+      lot: lots,
+      block: blocks.name,
+      agent: agents,
+      site: { name: projects.name, location: projects.location },
+    })
     .from(contracts)
     .innerJoin(buyers, eq(buyers.id, contracts.buyerId))
     .innerJoin(lots, eq(lots.id, contracts.lotId))
+    .innerJoin(projects, eq(projects.id, lots.projectId))
     .leftJoin(blocks, eq(blocks.id, lots.blockId))
     .leftJoin(agents, eq(agents.id, contracts.agentId))
     .where(eq(contracts.id, id));
@@ -186,6 +194,7 @@ export async function getContract(id: string) {
       address: row.buyer.address,
     },
     lot: { id: row.lot.id, code: row.lot.code, block: row.block, area: Number(row.lot.area) },
+    site: row.site,
     agent: row.agent ? { id: row.agent.id, fullName: row.agent.fullName } : null,
     schedule,
     paid: paid.get(id) ?? 0,
