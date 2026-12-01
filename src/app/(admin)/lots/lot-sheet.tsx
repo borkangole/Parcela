@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { describeLotEvent } from "@/lib/audit-text";
 import { formatDateTime, formatNumber, formatPesoExact, formatPrice } from "@/lib/format";
 import { areaToMilli, centavosToString, perSqmFromTotal, toCentavos, totalFromPerSqm } from "@/lib/money";
 import type { LotEvent, LotRow } from "@/lib/queries/lots";
@@ -367,7 +368,7 @@ function History({ events }: { events: LotEvent[] }) {
           {events.map((e) => (
             <li key={e.id} className="relative text-[0.8125rem]">
               <span aria-hidden className="absolute top-1.5 -left-[1.3rem] size-2 rounded-full border border-silver bg-card" />
-              <p className="text-ink">{describe(e)}</p>
+              <p className="text-ink">{describeLotEvent(e)}</p>
               <p className="mt-0.5 text-grey">
                 {e.actor ?? "Someone"} · {formatDateTime(new Date(e.at))}
               </p>
@@ -377,32 +378,6 @@ function History({ events }: { events: LotEvent[] }) {
       )}
     </section>
   );
-}
-
-/** One audit entry in plain words. */
-function describe(e: LotEvent): string {
-  const after = e.after ?? {};
-  if (e.action === "lot.put_on_hold") return `Put on hold: ${String(after.reason ?? after.notes ?? "")}`;
-  if (e.action === "lot.released") return "Released for sale";
-  if (e.action === "lot.reserved") return `Reserved under ${String(after.contract ?? "a contract")}`;
-  if (e.action === "lot.sold") return `Sold: the down payment on ${String(after.contract ?? "its contract")} is complete`;
-  if (e.action === "lot.unsold") return `Back to reserved: a payment on ${String(after.contract ?? "its contract")} was voided`;
-  if (e.action === "lot.contract_cancelled") return `${String(after.contract ?? "Contract")} cancelled; back on sale`;
-  if (e.action !== "lot.updated") return e.action;
-
-  const parts: string[] = [];
-  if ("pricePerSqm" in after || "totalPrice" in after) {
-    parts.push(
-      after.totalPrice
-        ? `Price set to ${formatPrice(String(after.totalPrice))} (${formatPrice(String(after.pricePerSqm))} per sq.m.)`
-        : "Price cleared",
-    );
-  }
-  if ("titleNo" in after) parts.push(after.titleNo ? `Title no. set to ${after.titleNo}` : "Title no. cleared");
-  if ("taxDeclarationNo" in after)
-    parts.push(after.taxDeclarationNo ? `Tax declaration no. set to ${after.taxDeclarationNo}` : "Tax declaration no. cleared");
-  if ("notes" in after) parts.push(after.notes ? "Notes changed" : "Notes cleared");
-  return parts.join(" · ") || "Details changed";
 }
 
 // ─────────────────────────── Small pieces ───────────────────────────

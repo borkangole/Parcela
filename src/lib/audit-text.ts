@@ -1,0 +1,320 @@
+// Every history entry, in words. Shared by each record's own History panel and the
+// History page, so a change reads the same wherever it shows up.
+// Plain functions, no "use client": the server and the browser both call them.
+import { EVENT_KIND_LABEL, type EventKind } from "./calendar";
+import { COMMISSION_STATUS_LABEL, type CommissionStatus, TRIGGER_LABEL, type CommissionTrigger } from "./commissions";
+import { TAX_PARTY_LABEL, TAXES, type TaxParty } from "./contracts";
+import { formatDay } from "./dates";
+import { formatPesoExact, formatPrice } from "./format";
+import { INQUIRY_SOURCE_LABEL, INQUIRY_STATUS_LABEL, type InquiryStatus } from "./inquiries";
+
+/** What a describer needs from an entry. */
+export type AuditEntry = {
+  action: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+};
+
+const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+const peso = (v: unknown) => formatPesoExact(Number(v));
+const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+// ─────────────────────────── Contracts and payments ───────────────────────────
+
+export function describeContractEvent(e: AuditEntry): string {
+  const after = e.after ?? {};
+  switch (e.action) {
+    case "contract.created":
+      return `Reserved Lot ${s(after.lot)} at ${peso(after.price)} (${peso(after.total)} in all)`;
+    case "contract.extended":
+      return `Reservation extended to ${formatDay(s(after.until))}`;
+    case "contract.cancelled":
+      return `Cancelled: ${s(after.reason)}${after.refund ? ` · refund ${peso(after.refund)}` : ""}`;
+    case "contract.taxes_changed":
+      return TAXES.filter(([k]) => (e.before ?? {})[k] !== after[k])
+        .map(([k, label]) => `${label}: ${TAX_PARTY_LABEL[after[k] as TaxParty] ?? s(after[k])}`)
+        .join(" · ");
+    case "contract.status_changed":
+      return after.status === "ACTIVE"
+        ? "Down payment complete: now paying, lot sold"
+        : after.status === "COMPLETED"
+          ? "Fully paid"
+          : "Back to reserved: the down payment is no longer complete";
+    case "payment.recorded":
+      return `Payment recorded: ${peso(after.amount)}, receipt ${s(after.receiptNo)}`;
+    case "payment.recorded_verified":
+      return `Payment recorded and verified: ${peso(after.amount)}, receipt ${s(after.receiptNo)}`;
+    case "payment.verified":
+      return `Payment verified: ${peso(after.amount)}, receipt ${s(after.receiptNo)}`;
+    case "payment.voided":
+      return `Payment voided: receipt ${s(after.receiptNo)} (${s(after.reason)})`;
+    default:
+      return e.action;
+  }
+}
+
+// ─────────────────────────── Lots ───────────────────────────
+
+export function describeLotEvent(e: AuditEntry): string {
+  const after = e.after ?? {};
+  if (e.action === "lot.put_on_hold") return `Put on hold: ${s(after.reason ?? after.notes)}`;
+  if (e.action === "lot.released") return "Released for sale";
+  if (e.action === "lot.reserved") return `Reserved under ${s(after.contract) || "a contract"}`;
+  if (e.action === "lot.sold") return `Sold: the down payment on ${s(after.contract) || "its contract"} is complete`;
+  if (e.action === "lot.unsold") return `Back to reserved: a payment on ${s(after.contract) || "its contract"} was voided`;
+  if (e.action === "lot.contract_cancelled") return `${s(after.contract) || "Contract"} cancelled; back on sale`;
+  if (e.action !== "lot.updated") return e.action;
+
+  const parts: string[] = [];
+  if ("pricePerSqm" in after || "totalPrice" in after) {
+    parts.push(
+      after.totalPrice
+        ? `Price set to ${formatPrice(s(after.totalPrice))} (${formatPrice(s(after.pricePerSqm))} per sq.m.)`
+        : "Price cleared",
+    );
+  }
+  if ("titleNo" in after) parts.push(after.titleNo ? `Title no. set to ${s(after.titleNo)}` : "Title no. cleared");
+  if ("taxDeclarationNo" in after)
+    parts.push(after.taxDeclarationNo ? `Tax declaration no. set to ${s(after.taxDeclarationNo)}` : "Tax declaration no. cleared");
+  if ("notes" in after) parts.push(after.notes ? "Notes changed" : "Notes cleared");
+  return parts.join(" · ") || "Details changed";
+}
+
+// ─────────────────────────── Inquiries ───────────────────────────
+
+const INQUIRY_FIELD: Record<string, string> = {
+  clientName: "Name",
+  phone: "Phone",
+  lot: "Lot",
+  source: "Source",
+  followUpOn: "Follow-up",
+  status: "Status",
+  agent: "Agent",
+};
+
+export function describeInquiryEvent(e: AuditEntry): string {
+  const after = e.after ?? {};
+  if (e.action === "inquiry.created") return `Added${after.lot ? ` for Lot ${s(after.lot)}` : ""}${after.note ? `: “${s(after.note)}”` : ""}`;
+  if (e.action === "inquiry.noted") return `“${s(after.note)}”`;
+  if (e.action !== "inquiry.updated") return e.action;
+  return Object.entries(after)
+    .map(([k, v]) => {
+      const label = INQUIRY_FIELD[k] ?? k;
+      if (v === null || v === "") return `${label} cleared`;
+      if (k === "status") return `Marked ${INQUIRY_STATUS_LABEL[v as InquiryStatus]?.toLowerCase() ?? s(v)}`;
+      if (k === "followUpOn") return `Follow-up set for ${formatDay(s(v))}`;
+      if (k === "source") return `Source: ${INQUIRY_SOURCE_LABEL[v as keyof typeof INQUIRY_SOURCE_LABEL] ?? s(v)}`;
+      if (k === "agent") return `Moved to ${s(v)}`;
+      if (k === "lot") return `Lot changed to ${s(v)}`;
+      return `${label} changed`;
+    })
+    .join(" · ");
+}
+
+// ─────────────────────────── People ───────────────────────────
+
+const AGENT_FIELD: Record<string, string> = {
+  fullName: "name",
+  phone: "phone",
+  email: "email",
+  commissionRate: "commission rate",
+};
+
+export function describeAgentEvent(e: AuditEntry): string {
+  const after = e.after ?? {};
+  switch (e.action) {
+    case "agent.created":
+      return after.login ? "Added, with a login" : "Added";
+    case "agent.login_created":
+      return `Login created for ${s(after.email)}`;
+    case "agent.deactivated":
+      return "Deactivated";
+    case "agent.reactivated":
+      return "Reactivated";
+    case "agent.updated":
+      return capital(
+        Object.keys(after)
+          .map((k) => {
+            if (k === "commissionRate") return after[k] ? `commission rate set to ${Number(after[k])}%` : "commission rate set to default";
+            return after[k] ? `${AGENT_FIELD[k] ?? k} changed` : `${AGENT_FIELD[k] ?? k} removed`;
+          })
+          .join(", "),
+      );
+    default:
+      return e.action;
+  }
+}
+
+export function describeUserEvent(e: AuditEntry): string {
+  switch (e.action) {
+    case "user.created":
+      return "Account created";
+    case "user.password_reset":
+      return "Password reset";
+    case "user.password_changed":
+      return e.after?.signedOutOtherDevices ? "Changed their password and signed out other devices" : "Changed their password";
+    case "user.signed_out":
+      return "Signed out everywhere";
+    case "user.deactivated":
+      return "Deactivated";
+    case "user.reactivated":
+      return "Reactivated";
+    default:
+      return e.action;
+  }
+}
+
+const BUYER_FIELD: Record<string, string> = { fullName: "Name", phone: "Phone", email: "Email", address: "Address", notes: "Notes" };
+
+export function describeBuyerEvent(e: AuditEntry): string {
+  if (e.action !== "buyer.updated") return e.action;
+  const after = e.after ?? {};
+  return Object.keys(after)
+    .map((k) => `${BUYER_FIELD[k] ?? k} ${after[k] ? "changed" : "removed"}`)
+    .join(" · ");
+}
+
+// ─────────────────────────── Commissions ───────────────────────────
+
+export function describeCommissionEvent(e: AuditEntry): string {
+  const after = e.after ?? {};
+  const before = e.before ?? {};
+  switch (e.action) {
+    case "commission.created":
+      return `Commission set up: ${s(after.rate)}%, ${peso(after.amount)}`;
+    case "commission.status_changed":
+      return `${COMMISSION_STATUS_LABEL[before.status as CommissionStatus] ?? s(before.status)} → ${
+        COMMISSION_STATUS_LABEL[after.status as CommissionStatus] ?? s(after.status)
+      }`;
+    case "commission.paid":
+      return `Paid out ${peso(after.amount)} on ${formatDay(s(after.paidOn))}${after.reference ? `, ref. ${s(after.reference)}` : ""}`;
+    case "commission.payout_undone":
+      return `Payout undone: ${s(after.reason)}`;
+    case "commission_rule.updated": {
+      const parts: string[] = [];
+      if (before.rate !== after.rate) parts.push(`rate ${s(before.rate)}% → ${s(after.rate)}%`);
+      if (before.trigger !== after.trigger || before.triggerPercent !== after.triggerPercent) {
+        const when =
+          after.trigger === "ON_PERCENT_PAID"
+            ? `the buyer has paid ${s(after.triggerPercent)}% of the price`
+            : (TRIGGER_LABEL[after.trigger as CommissionTrigger] ?? s(after.trigger));
+        parts.push(`earned when ${when}`);
+      }
+      return `Commission rule: ${parts.join(", ") || "saved"}`;
+    }
+    default:
+      return e.action;
+  }
+}
+
+// ─────────────────────────── Calendar ───────────────────────────
+
+const EVENT_FIELD: Record<string, string> = {
+  kind: "type",
+  title: "title",
+  day: "day",
+  startTime: "time",
+  endTime: "end time",
+  place: "place",
+  notes: "notes",
+  agentId: "agent",
+  forEveryone: "who it's for",
+  inquiryId: "client",
+  lotId: "lot",
+};
+
+export function describeCalendarEvent(e: AuditEntry): string {
+  const after = e.after ?? {};
+  const before = e.before ?? {};
+  switch (e.action) {
+    case "event.created":
+      return `${EVENT_KIND_LABEL[after.kind as EventKind] ?? "Event"} added for ${formatDay(s(after.day))}`;
+    case "event.cancelled":
+      return `Cancelled${before.day ? ` (was ${formatDay(s(before.day))})` : ""}`;
+    case "event.updated": {
+      if ("day" in after) return `Moved to ${formatDay(s(after.day))}`;
+      const fields = [...new Set(Object.keys(after).map((k) => EVENT_FIELD[k] ?? k))];
+      return capital(`${fields.join(", ")} changed`);
+    }
+    default:
+      return e.action;
+  }
+}
+
+// ─────────────────────────── Settings ───────────────────────────
+
+const TERM_LABEL: Record<string, string> = {
+  reservationFee: "Reservation fee",
+  reservationDays: "Days a reservation holds",
+  downPaymentPercent: "Down payment",
+  downPaymentMonths: "Down payment months",
+  termMonths: "Term",
+  interestRate: "Interest rate",
+  penaltyRate: "Late penalty",
+  cgtPaidBy: "Capital gains tax",
+  dstPaidBy: "Documentary stamp tax",
+  transferTaxPaidBy: "Transfer tax",
+  registrationFeesPaidBy: "Registration fees",
+};
+
+function term(k: string, v: unknown): string {
+  if (k.endsWith("PaidBy")) return TAX_PARTY_LABEL[v as TaxParty] ?? s(v);
+  if (k === "reservationFee") return peso(v);
+  if (k.endsWith("Percent") || k.endsWith("Rate")) return `${s(v)}%`;
+  if (k.endsWith("Months")) return `${s(v)} months`;
+  if (k === "reservationDays") return `${s(v)} days`;
+  return s(v);
+}
+
+export function describeProjectEvent(e: AuditEntry): string {
+  const after = e.after ?? {};
+  switch (e.action) {
+    case "settings.contract_terms_updated":
+      if (after.confirmed) return "Standard contract terms confirmed";
+      return `Standard terms: ${Object.keys(after)
+        .map((k) =>
+          k === "reservationInDownPayment"
+            ? after[k]
+              ? "reservation fee counts toward the down payment"
+              : "reservation fee no longer counts toward the down payment"
+            : `${TERM_LABEL[k] ?? k}: ${term(k, after[k])}`,
+        )
+        .join(" · ")}`;
+    case "project.updated": {
+      const before = e.before ?? {};
+      const changed = (["name", "location", "notes"] as const).filter((k) => k in after && before[k] !== after[k]);
+      return changed.length ? `Subdivision ${changed.join(", ")} changed` : "Subdivision details saved";
+    }
+    default:
+      return e.action;
+  }
+}
+
+// ─────────────────────────── Everything ───────────────────────────
+
+/** Any entry, from any record. On the History page a note is labelled as one. */
+export function describeAuditEvent(e: AuditEntry & { entity: string }): string {
+  if (e.action.startsWith("payment.") || e.action.startsWith("contract.")) return describeContractEvent(e);
+  if (e.action === "inquiry.noted") return `Note: ${describeInquiryEvent(e)}`;
+  switch (e.entity) {
+    case "lot":
+      return describeLotEvent(e);
+    case "inquiry":
+      return describeInquiryEvent(e);
+    case "agent":
+      return describeAgentEvent(e);
+    case "user":
+      return describeUserEvent(e);
+    case "buyer":
+      return describeBuyerEvent(e);
+    case "commission":
+    case "commission_rule":
+      return describeCommissionEvent(e);
+    case "event":
+      return describeCalendarEvent(e);
+    case "project":
+      return describeProjectEvent(e);
+    default:
+      return e.action;
+  }
+}

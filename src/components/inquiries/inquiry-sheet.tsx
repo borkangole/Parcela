@@ -8,7 +8,8 @@ import { useRef, useState } from "react";
 import { History } from "@/components/people/history";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { describeFollowUp, formatDay } from "@/lib/dates";
+import { describeInquiryEvent } from "@/lib/audit-text";
+import { describeFollowUp } from "@/lib/dates";
 import { INQUIRY_SOURCE_LABEL, INQUIRY_STATUS_LABEL, type InquiryStatus, isOpen } from "@/lib/inquiries";
 import type { AgentOption, InquiryRow, LotOption } from "@/lib/queries/inquiries";
 import type { AuditEvent } from "@/lib/queries/people";
@@ -248,33 +249,4 @@ export function FollowUp({ inquiry, today }: { inquiry: Pick<InquiryRow, "follow
       {f.text}
     </span>
   );
-}
-
-const FIELD: Record<string, string> = {
-  clientName: "Name",
-  phone: "Phone",
-  lot: "Lot",
-  source: "Source",
-  followUpOn: "Follow-up",
-  status: "Status",
-  agent: "Agent",
-};
-
-export function describeInquiryEvent(e: AuditEvent): string {
-  const after = e.after ?? {};
-  if (e.action === "inquiry.created") return `Added${after.lot ? ` for Lot ${after.lot}` : ""}${after.note ? `: “${after.note}”` : ""}`;
-  if (e.action === "inquiry.noted") return `“${String(after.note ?? "")}”`;
-  if (e.action !== "inquiry.updated") return e.action;
-  return Object.entries(after)
-    .map(([k, v]) => {
-      const label = FIELD[k] ?? k;
-      if (v === null || v === "") return `${label} cleared`;
-      if (k === "status") return `Marked ${INQUIRY_STATUS_LABEL[v as InquiryStatus]?.toLowerCase() ?? v}`;
-      if (k === "followUpOn") return `Follow-up set for ${formatDay(String(v))}`;
-      if (k === "source") return `Source: ${INQUIRY_SOURCE_LABEL[v as keyof typeof INQUIRY_SOURCE_LABEL] ?? v}`;
-      if (k === "agent") return `Moved to ${v}`;
-      if (k === "lot") return `Lot changed to ${v}`;
-      return `${label} changed`;
-    })
-    .join(" · ");
 }

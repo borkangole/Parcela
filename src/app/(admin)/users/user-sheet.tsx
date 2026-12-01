@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { describeUserEvent } from "@/lib/audit-text";
 import { formatDateTime, formatLongDate } from "@/lib/format";
 import { generatePassword } from "@/lib/passwords";
 import type { AuditEvent, UserRow } from "@/lib/queries/people";
@@ -201,7 +202,7 @@ function Account({
         </>
       )}
 
-      <History events={events} describe={describe} />
+      <History events={events} describe={describeUserEvent} />
     </>
   );
 }
@@ -354,21 +355,4 @@ function Message({ result }: { result: UserResult | null }) {
       {result.ok ? result.message : result.error}
     </p>
   );
-}
-
-function describe(e: AuditEvent): string {
-  switch (e.action) {
-    case "user.created":
-      return "Account created";
-    case "user.password_reset":
-      return "Password reset";
-    case "user.signed_out":
-      return "Signed out everywhere";
-    case "user.deactivated":
-      return "Deactivated";
-    case "user.reactivated":
-      return "Reactivated";
-    default:
-      return e.action;
-  }
 }

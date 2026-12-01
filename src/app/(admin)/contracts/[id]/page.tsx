@@ -9,6 +9,7 @@ import { Suspense } from "react";
 import { ContractStatusBadge } from "@/components/contracts/contract-status";
 import { History } from "@/components/people/history";
 import { Skeleton } from "@/components/ui/skeleton";
+import { describeContractEvent } from "@/lib/audit-text";
 import type { AllocatedLine } from "@/lib/contracts";
 import { describeFollowUp, formatDay } from "@/lib/dates";
 import { formatDateTime, formatNumber, formatPesoExact } from "@/lib/format";
@@ -22,7 +23,6 @@ import { requirePermission } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { CancelContract, ExtendReservation, TaxSplit } from "./contract-actions";
 import { ContractPayments } from "./contract-payments";
-import { describeContractEvent } from "./describe";
 
 export const metadata: Metadata = { title: "Contract | Parcela" };
 

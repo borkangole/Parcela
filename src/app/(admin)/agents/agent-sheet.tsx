@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { describeAgentEvent } from "@/lib/audit-text";
 import { formatDateTime, formatLongDate } from "@/lib/format";
 import { generatePassword } from "@/lib/passwords";
 import type { AgentRow, AuditEvent } from "@/lib/queries/people";
@@ -193,7 +194,7 @@ function AgentDetails({
       <Login agent={agent} onReveal={onReveal} />
       <Activity agent={agent} />
       <Status agent={agent} />
-      <History events={events} describe={describe} />
+      <History events={events} describe={describeAgentEvent} />
     </>
   );
 }
@@ -499,35 +500,4 @@ export function LoginBadge({ agent }: { agent: Pick<AgentRow, "login" | "active"
       <span className={state === "Can sign in" ? "text-ink" : "text-grey"}>{state}</span>
     </span>
   );
-}
-
-const FIELD_NAMES: Record<string, string> = {
-  fullName: "name",
-  phone: "phone",
-  email: "email",
-  commissionRate: "commission rate",
-};
-
-function describe(e: AuditEvent): string {
-  const after = e.after ?? {};
-  switch (e.action) {
-    case "agent.created":
-      return after.login ? "Added, with a login" : "Added";
-    case "agent.login_created":
-      return `Login created for ${String(after.email ?? "")}`;
-    case "agent.deactivated":
-      return "Deactivated";
-    case "agent.reactivated":
-      return "Reactivated";
-    case "agent.updated": {
-      const changed = Object.keys(after).map((k) => {
-        if (k === "commissionRate") return after[k] ? `commission rate set to ${Number(after[k])}%` : "commission rate set to default";
-        return after[k] ? `${FIELD_NAMES[k] ?? k} changed` : `${FIELD_NAMES[k] ?? k} removed`;
-      });
-      const text = changed.join(", ");
-      return text.charAt(0).toUpperCase() + text.slice(1);
-    }
-    default:
-      return e.action;
-  }
 }

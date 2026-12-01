@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { describeBuyerEvent } from "@/lib/audit-text";
 import type { BuyerRow } from "@/lib/queries/contracts";
 import type { AuditEvent } from "@/lib/queries/people";
 import { cn } from "@/lib/utils";
@@ -156,7 +157,7 @@ export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events
                 </ul>
               </section>
               <BuyerForm key={[buyer.id, buyer.fullName, buyer.phone, buyer.email, buyer.address, buyer.notes].join("|")} buyer={buyer} />
-              <History events={events.filter((e) => e.entityId === buyer.id)} describe={describe} />
+              <History events={events.filter((e) => e.entityId === buyer.id)} describe={describeBuyerEvent} />
             </>
           ) : null}
         </SheetContent>
@@ -228,13 +229,4 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor: string; c
       {children}
     </div>
   );
-}
-
-const NAMES: Record<string, string> = { fullName: "Name", phone: "Phone", email: "Email", address: "Address", notes: "Notes" };
-
-function describe(e: AuditEvent): string {
-  if (e.action !== "buyer.updated") return e.action;
-  return Object.keys(e.after ?? {})
-    .map((k) => `${NAMES[k] ?? k} ${(e.after ?? {})[k] ? "changed" : "removed"}`)
-    .join(" · ");
 }
