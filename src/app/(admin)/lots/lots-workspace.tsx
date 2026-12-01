@@ -1,19 +1,17 @@
 "use client";
 
 // The Lots page body: the big map, the filters, the table, and the lot that's open.
-// Filters fade the lots they hide on the map, so the map and the table always agree.
+// Every subdivision at once. Filters fade the lots they hide on the map, so the map and the
+// table always agree.
 import { ChevronRight, Search, X } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
-import { switchProject } from "@/actions/project";
+import { useMemo, useState } from "react";
 import { type LotStatus, STATUS_LABEL, StatusSwatch } from "@/components/lots/lot-status";
 import { Chip, Chips } from "@/components/app/chips";
 import type { MapSite } from "@/components/lots/site-map";
-import { SiteMapPanel } from "@/components/lots/site-map-panel";
+import { AllSitesMapPanel } from "@/components/lots/site-map-panel";
 import { Input } from "@/components/ui/input";
 import { planFor, shortLotCode } from "@/data/projects";
 import { formatNumber, formatPrice } from "@/lib/format";
-import type { Placement } from "@/lib/geo";
 import type { LotEvent, LotRow } from "@/lib/queries/lots";
 import { cn } from "@/lib/utils";
 import { LotSheet } from "./lot-sheet";
@@ -24,49 +22,43 @@ type StatusFilter = "ALL" | LotStatus;
 export function LotsWorkspace({
   lots,
   events,
-  placement,
-  project,
   sites,
   initialLot,
   canManage,
 }: {
   lots: LotRow[];
   events: LotEvent[];
-  placement: Placement;
-  project: string;
-  /** Every subdivision, for the satellite map. */
+  /** Every subdivision with its lots, for the maps. */
   sites: MapSite[];
   initialLot: string | null;
   canManage: boolean;
 }) {
   const [status, setStatus] = useState<StatusFilter>("ALL");
+  const [site, setSite] = useState<string>("ALL");
   const [block, setBlock] = useState<string>("ALL");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(initialLot);
-  const router = useRouter();
-  const [switching, startSwitch] = useTransition();
 
-  // Another project (from the map or the sidebar): its blocks differ, so start its filters fresh.
-  const [filtersFor, setFiltersFor] = useState(project);
-  if (filtersFor !== project) {
-    setFiltersFor(project);
+  // Blocks belong to one subdivision, so they're offered once one is picked.
+  const blocks = site === "ALL" ? [] : (planFor(site)?.blocks ?? []);
+  function pickSite(next: string) {
+    setSite(next);
     setBlock("ALL");
-    setQuery("");
   }
 
-  const blocks = planFor(project)?.blocks ?? [];
-  const q = shortLotCode(query.trim().toUpperCase());
+  const q = query.trim().toUpperCase();
   const shown = useMemo(
     () =>
       lots.filter(
         (l) =>
           (status === "ALL" || l.status === status) &&
+          (site === "ALL" || l.site === site) &&
           (block === "ALL" || l.block === block) &&
-          (!q || shortLotCode(l.code).toUpperCase().startsWith(q)),
+          (!q || l.code.toUpperCase().startsWith(q) || shortLotCode(l.code).toUpperCase().startsWith(q)),
       ),
-    [lots, status, block, q],
+    [lots, status, site, block, q],
   );
-  const filtering = status !== "ALL" || block !== "ALL" || q !== "";
+  const filtering = status !== "ALL" || site !== "ALL" || block !== "ALL" || q !== "";
   const dimmed = useMemo(
     () => (filtering ? new Set(lots.filter((l) => !shown.includes(l)).map((l) => l.code)) : undefined),
     [filtering, lots, shown],
@@ -77,27 +69,19 @@ export function LotsWorkspace({
     for (const l of lots) c[l.status]++;
     return c;
   }, [lots]);
+  const perSite = useMemo(() => new Map(sites.map((s) => [s.slug, s.lots.length])), [sites]);
   const priced = lots.filter((l) => l.totalPrice !== null).length;
 
   // Keep the address bar in step, so an open lot can be bookmarked or shared.
   function openLot(code: string | null) {
     setOpen(code);
-    const url = code ? `?lot=${shortLotCode(code)}` : window.location.pathname;
+    const url = code ? `?lot=${encodeURIComponent(code)}` : window.location.pathname;
     window.history.replaceState(null, "", url);
-  }
-
-  // A site picked on the satellite map becomes the current project; a lot clicked there opens.
-  function pickSite(slug: string, lot?: string) {
-    startSwitch(async () => {
-      const done = await switchProject(slug);
-      if (!done.ok) return;
-      openLot(lot ?? null);
-      router.refresh();
-    });
   }
 
   function clearFilters() {
     setStatus("ALL");
+    setSite("ALL");
     setBlock("ALL");
     setQuery("");
   }
@@ -106,23 +90,14 @@ export function LotsWorkspace({
 
   return (
     <div className="space-y-6">
-      <SiteMapPanel
+      <AllSitesMapPanel
         size="large"
-        lots={lots}
-        placement={placement}
-        project={project}
+        sites={sites}
         selected={open}
         onSelect={openLot}
         dimmed={dimmed}
-        sites={sites}
-        onSite={pickSite}
         defaultView="satellite"
-        overview={!initialLot}
-        aside={
-          <span className="text-[0.8125rem] text-grey" aria-live="polite">
-            {switching ? "Switching project…" : "Click a lot to open it"}
-          </span>
-        }
+        focus={initialLot ? (lots.find((l) => l.code === initialLot)?.site ?? null) : null}
       />
 
       <section className="min-w-0 rounded-lg border border-border/80 bg-card">
@@ -140,23 +115,37 @@ export function LotsWorkspace({
                 </Chip>
               ))}
             </Chips>
-            <Chips label="Block">
-              <Chip active={block === "ALL"} onClick={() => setBlock("ALL")}>
-                All blocks
-              </Chip>
-              {blocks.map((b) => (
-                <Chip key={b.name} active={block === b.name} onClick={() => setBlock(b.name)}>
-                  {b.name}
+            {sites.length > 1 ? (
+              <Chips label="Subdivision">
+                <Chip active={site === "ALL"} onClick={() => pickSite("ALL")}>
+                  {sites.length === 2 ? "Both" : "All"}
                 </Chip>
-              ))}
-            </Chips>
+                {sites.map((s) => (
+                  <Chip key={s.slug} active={site === s.slug} onClick={() => pickSite(s.slug)} count={perSite.get(s.slug)}>
+                    {s.name}
+                  </Chip>
+                ))}
+              </Chips>
+            ) : null}
+            {blocks.length ? (
+              <Chips label="Block">
+                <Chip active={block === "ALL"} onClick={() => setBlock("ALL")}>
+                  All blocks
+                </Chip>
+                {blocks.map((b) => (
+                  <Chip key={b.name} active={block === b.name} onClick={() => setBlock(b.name)}>
+                    {b.name}
+                  </Chip>
+                ))}
+              </Chips>
+            ) : null}
           </div>
           <div className="relative w-full xl:w-56">
             <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-grey" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Find a lot, e.g. ${shortLotCode(blocks[0]?.lots[0]?.code ?? "")}`}
+              placeholder={`Find a lot, e.g. ${lots[0]?.code ?? ""}`}
               aria-label="Find a lot by its code"
               className="h-9 pl-8"
             />
@@ -183,10 +172,11 @@ export function LotsWorkspace({
           </div>
         ) : (
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[44rem] text-[0.875rem]">
+            <table className="w-full min-w-[52rem] text-[0.875rem]">
               <thead>
                 <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
                   <th className="py-3 pr-3 pl-6 font-normal">Lot</th>
+                  <th className="px-3 py-3 font-normal">Subdivision</th>
                   <th className="px-3 py-3 font-normal">Block</th>
                   <th className="px-3 py-3 text-right font-normal">Area</th>
                   <th className="px-3 py-3 text-right font-normal">Per sq.m.</th>
@@ -220,6 +210,7 @@ export function LotsWorkspace({
                       </button>
                       {l.notes ? <p className="mt-0.5 max-w-[22rem] truncate text-[0.75rem] text-grey">{l.notes}</p> : null}
                     </td>
+                    <td className="px-3 py-3 whitespace-nowrap text-grey">{l.siteName}</td>
                     <td className="px-3 py-3 text-grey">{l.block}</td>
                     <td className="px-3 py-3 text-right text-ink tabular-nums">
                       {formatNumber(l.area)} <span className="text-grey">sq.m.</span>

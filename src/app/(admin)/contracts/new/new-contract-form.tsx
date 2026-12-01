@@ -16,7 +16,16 @@ import { toCentavos } from "@/lib/money";
 import { addMonths, buildSchedule, checkTerms } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 
-type LotChoice = { id: string; code: string; block: string | null; area: number; totalPrice: string | null };
+type LotChoice = {
+  id: string;
+  code: string;
+  block: string | null;
+  area: number;
+  totalPrice: string | null;
+  /** Which subdivision: its slug and name. */
+  site: string;
+  siteName: string;
+};
 type BuyerChoice = { id: string; fullName: string; phone: string | null };
 
 const peso = (c: number) => formatPesoExact(c / 100);
@@ -33,7 +42,7 @@ export function NewContractForm({
   inquiry,
   startLotId,
   today,
-  defaults,
+  defaults: defaultsBySite,
 }: {
   lots: LotChoice[];
   buyers: BuyerChoice[];
@@ -41,8 +50,8 @@ export function NewContractForm({
   inquiry: { id: string; clientName: string; phone: string | null; agentId: string; lotId: string | null } | null;
   startLotId?: string;
   today: string;
-  /** The standard terms from the Settings page. */
-  defaults: ContractDefaults;
+  /** Each subdivision's standard terms from the Settings page, by its slug. */
+  defaults: Record<string, ContractDefaults>;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -51,6 +60,9 @@ export function NewContractForm({
   // ── Lot and people
   const [lotId, setLotId] = useState(startLotId ?? "");
   const lot = lots.find((l) => l.id === lotId);
+  // The terms start from the lot's subdivision's standard terms.
+  const [termsFor, setTermsFor] = useState(lot?.site ?? lots[0]?.site ?? "");
+  const defaults = defaultsBySite[termsFor] ?? Object.values(defaultsBySite)[0];
   const [buyerMode, setBuyerMode] = useState<"new" | "existing">("new");
   const [buyerId, setBuyerId] = useState("");
   const [buyer, setBuyer] = useState({ fullName: inquiry?.clientName ?? "", phone: inquiry?.phone ?? "", email: "", address: "" });
@@ -82,6 +94,26 @@ export function NewContractForm({
     setLotId(id);
     const next = lots.find((l) => l.id === id);
     if (next?.totalPrice) setPrice(trim(Number(next.totalPrice)));
+    // A lot in another subdivision brings that subdivision's standard terms.
+    const d = next ? defaultsBySite[next.site] : undefined;
+    if (next && d && next.site !== termsFor) {
+      setTermsFor(next.site);
+      setReservationFee(String(d.reservationFee));
+      setDpMode("percent");
+      setDpValue(String(d.downPaymentPercent));
+      setRfInDp(d.reservationInDownPayment);
+      setDpMonths(String(d.downPaymentMonths));
+      setPlan(d.termMonths > 0 ? "monthly" : "full");
+      setTermMonths(String(d.termMonths || 36));
+      setInterest(String(d.interestRate));
+      setPenalty(String(d.penaltyRate));
+      setTaxes({
+        cgtPaidBy: d.cgtPaidBy,
+        dstPaidBy: d.dstPaidBy,
+        transferTaxPaidBy: d.transferTaxPaidBy,
+        registrationFeesPaidBy: d.registrationFeesPaidBy,
+      });
+    }
   }
 
   // Dates follow the reservation day until someone sets them by hand.
@@ -168,10 +200,16 @@ export function NewContractForm({
                 <option value="" disabled>
                   Pick an available lot
                 </option>
-                {lots.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.code} · Block {l.block} · {formatNumber(l.area)} sq.m.
-                  </option>
+                {[...new Set(lots.map((l) => l.siteName))].map((name) => (
+                  <optgroup key={name} label={name}>
+                    {lots
+                      .filter((l) => l.siteName === name)
+                      .map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.code} · Block {l.block} · {formatNumber(l.area)} sq.m.
+                        </option>
+                      ))}
+                  </optgroup>
                 ))}
               </Select>
             </Field>

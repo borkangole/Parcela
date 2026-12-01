@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/sidebar";
 import { NAV, type NavItem, SETTINGS_ITEM } from "./nav";
 
-export function AppSidebar({ userMenu, projectSwitcher }: { userMenu: ReactNode; projectSwitcher?: ReactNode }) {
+export function AppSidebar({ userMenu }: { userMenu: ReactNode }) {
   return (
     <Sidebar collapsible="icon" className="border-r-0">
       <SidebarHeader className="h-16 justify-center px-4 group-data-[collapsible=icon]:px-2">
@@ -38,8 +38,6 @@ export function AppSidebar({ userMenu, projectSwitcher }: { userMenu: ReactNode;
           <ParcelaMark className="hidden size-7 text-white group-data-[collapsible=icon]:block" />
         </Link>
       </SidebarHeader>
-
-      {projectSwitcher ? <div className="px-3 pb-1 group-data-[collapsible=icon]:hidden">{projectSwitcher}</div> : null}
 
       <SidebarContent className="gap-1 px-2 pt-2">
         {NAV.map((section) => (

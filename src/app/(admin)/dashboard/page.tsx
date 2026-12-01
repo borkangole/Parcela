@@ -39,7 +39,7 @@ const ORDER: LotStatus[] = ["SOLD", "RESERVED", "AVAILABLE", "UNAVAILABLE"];
 async function Dashboard() {
   await connection();
   const today = todayInManila();
-  // Every subdivision at once: the dashboard doesn't follow the project switcher.
+  // Every subdivision at once.
   const projects = await getProjects();
   const inventories = (await Promise.all(projects.map((p) => getProjectLots(p)))).filter((i) => i !== null);
   if (!inventories.length) {
@@ -233,9 +233,9 @@ async function Dashboard() {
                   <StatusSwatch status="UNAVAILABLE" className="mt-1" />
                   <div>
                     <p className="font-medium text-ink">
-                      <a href={`/lots/open?lot=${encodeURIComponent(l.code)}`} className="underline-offset-4 hover:underline">
+                      <Link href={`/lots?lot=${encodeURIComponent(l.code)}`} className="underline-offset-4 hover:underline">
                         Lot {l.code}
-                      </a>{" "}
+                      </Link>{" "}
                       is on hold
                       <span className="font-normal text-grey">
                         {" "}

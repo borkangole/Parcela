@@ -1,4 +1,4 @@
-// Settings: the standard contract terms, the commission rule, the project, and your account.
+// Settings: each subdivision's standard terms and details, the commission rule, and your account.
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -6,7 +6,7 @@ import { PageTitle } from "@/components/app/page-header";
 import { PeopleSkeleton } from "@/components/people/people-skeleton";
 import { todayInManila } from "@/lib/dates";
 import { ROLE_LABELS, type RoleName } from "@/lib/permissions";
-import { getCurrentProject } from "@/lib/project";
+import { getProjects } from "@/lib/project";
 import { getCommissionRule } from "@/lib/queries/commissions";
 import { getProjectSettings } from "@/lib/queries/settings";
 import { requirePermission } from "@/lib/session";
@@ -25,16 +25,21 @@ export default function SettingsPage() {
 async function Settings() {
   await connection();
   const user = await requirePermission({ settings: ["manage"] });
-  const current = await getCurrentProject();
-  const [project, rule] = await Promise.all([getProjectSettings(current?.id), getCommissionRule()]);
+  const list = await getProjects();
+  const [projects, rule] = await Promise.all([
+    Promise.all(list.map((p) => getProjectSettings(p.id))),
+    getCommissionRule(),
+  ]);
 
   return (
     <div className="dash-enter">
       <PageTitle eyebrow="System" title="Settings">
-        {current ? `${current.name}'s standard terms and details, the company's commission, and your own account.` : "Your own account."}
+        {list.length
+          ? "Each subdivision's standard terms and details, the company's commission, and your own account."
+          : "Your own account."}
       </PageTitle>
       <SettingsWorkspace
-        project={project}
+        projects={projects.filter((p) => p !== null)}
         rule={rule}
         today={todayInManila()}
         me={{

@@ -5,9 +5,8 @@
 // scale. A slider fades the plans to compare them with the ground.
 // Where a plan sits comes from its project's placement (src/data/<project>.ts, via the seed).
 //
-// With more than one site (the Lots page) it can open on all of them: each site carries a
-// name tag while you're zoomed out, and a switch at the top flies between them. Choosing a
-// site other than the current project switches the project, so the table below follows.
+// It can open on all the sites at once: each carries a pin and a name tag while you're zoomed
+// out, and a switch at the top flies between them. Every lot can be clicked, in any site.
 //
 // Loaded only when someone opens the Satellite view, so imagery is only fetched when used.
 import "leaflet/dist/leaflet.css";
@@ -75,22 +74,16 @@ type Hover = { lot: Lot; site: string | null };
 
 export function SatelliteMap({
   sites,
-  current,
-  overview = false,
-  onSite,
+  focus,
   selected,
   onSelect,
   dimmed,
   size = "compact",
 }: {
-  /** Every site to draw. Clicks, the open lot and filters apply to the current one. */
+  /** Every site to draw. */
   sites: MapSite[];
-  /** The current project's slug. */
-  current: string;
-  /** Open on all the sites rather than the current one. */
-  overview?: boolean;
-  /** Called when someone picks another site (and the lot they clicked in it, if any). */
-  onSite?: (slug: string, lot?: string) => void;
+  /** The site to open on; without one, the map opens on all of them. */
+  focus?: string | null;
   size?: "compact" | "large";
 } & MapSelection) {
   const drawn = useMemo(
@@ -101,20 +94,17 @@ export function SatelliteMap({
       }),
     [sites],
   );
-  const here = drawn.find((s) => s.slug === current) ?? drawn[0];
 
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const planPane = useRef<HTMLElement | null>(null);
   const renderer = useRef<L.SVG | null>(null);
   // The latest values, for Leaflet's handlers, without rebuilding the map when they change.
-  const latest = useRef({ drawn, current, onSelect, onSite });
+  const latest = useRef({ drawn, onSelect });
   useEffect(() => {
-    latest.current = { drawn, current, onSelect, onSite };
-  }, [drawn, current, onSelect, onSite]);
-  const first = useRef({ drawn, current, overview });
-  // The site we're flying to after a click here, so the project switch doesn't fly there twice.
-  const aimed = useRef<string | null>(null);
+    latest.current = { drawn, onSelect };
+  }, [drawn, onSelect]);
+  const first = useRef({ drawn, focus });
 
   const [hover, setHover] = useState<Hover | null>(null);
   const [tilesFailed, setTilesFailed] = useState(false);
@@ -136,21 +126,6 @@ export function SatelliteMap({
     }
   }, []);
 
-  /** Show a site (or "all"); another project's site also becomes the current project. */
-  const goTo = useCallback(
-    (slug: string, lot?: string) => {
-      flyTo(slug);
-      const { current: now, onSite: pick, onSelect: select } = latest.current;
-      if (slug === "all") return;
-      if (slug !== now) {
-        aimed.current = slug;
-        pick?.(slug, lot);
-      } else if (lot) {
-        select?.(lot);
-      }
-    },
-    [flyTo],
-  );
 
   // The map itself: created once, removed when the view closes.
   useEffect(() => {
@@ -244,9 +219,9 @@ export function SatelliteMap({
     map.on("blur", () => map.scrollWheelZoom.disable());
 
     const start = first.current;
-    const own = start.drawn.find((s) => s.slug === start.current) ?? start.drawn[0];
-    if (start.overview && start.drawn.length > 1) map.fitBounds(boundsOf(start.drawn), ALL_PAD);
-    else if (own) map.fitBounds(boundsOf([own]), { ...SITE_PAD, maxZoom: 18 });
+    const own = start.drawn.find((s) => s.slug === start.focus);
+    if (!own && start.drawn.length > 1) map.fitBounds(boundsOf(start.drawn), ALL_PAD);
+    else if (own ?? start.drawn[0]) map.fitBounds(boundsOf([own ?? start.drawn[0]]), { ...SITE_PAD, maxZoom: 18 });
     // The drawing layer exists once the map has a view; then it gets the plan's hatches.
     svg.addTo(map);
     addPatterns((svg as unknown as { _container: SVGSVGElement })._container);
@@ -260,18 +235,6 @@ export function SatelliteMap({
     };
   }, []);
 
-  // When the project changes elsewhere (the sidebar), fly to it, unless we're already on the way.
-  const shown = useRef(current);
-  useEffect(() => {
-    if (shown.current === current) return;
-    shown.current = current;
-    if (aimed.current === current) {
-      aimed.current = null;
-      return;
-    }
-    flyTo(current);
-  }, [current, flyTo]);
-
   // The plans: roads and excluded land first, then the lots in status colours, then letters,
   // then each site's name tag (for when you're zoomed out).
   useEffect(() => {
@@ -282,7 +245,6 @@ export function SatelliteMap({
     let open: L.Polygon | null = null;
 
     for (const site of drawn) {
-      const mine = site.slug === current;
       const mapSize = site.plan.map.size;
       const { placement } = site;
       const byCode = new Map(site.lots.map((l) => [l.code, l]));
@@ -307,7 +269,7 @@ export function SatelliteMap({
       for (const s of site.plan.map.lots) {
         const lot = byCode.get(s.code);
         const status: LotStatus = lot?.status ?? "UNAVAILABLE";
-        const faint = mine && dimmed?.has(s.code);
+        const faint = dimmed?.has(s.code);
         const style: L.PathOptions = {
           renderer: svg,
           ...LOT_LINE,
@@ -329,10 +291,9 @@ export function SatelliteMap({
         poly.on("mouseover", on).on("mouseout", off).on("click", () => {
           on();
           if (!lot) return;
-          if (mine) latest.current.onSelect?.(s.code);
-          else goTo(site.slug, s.code);
+          latest.current.onSelect?.(s.code);
         });
-        if (mine && s.code === selected) open = poly;
+        if (s.code === selected) open = poly;
         if (!far) label(s.label, shortLotCode(s.code), faint ? `${LOT_TEXT}opacity:.35;` : LOT_TEXT);
       }
 
@@ -348,9 +309,9 @@ export function SatelliteMap({
           title: `Show ${site.name}`,
           riseOnHover: true,
           zIndexOffset: 200_000,
-          icon: L.divIcon({ className: "", iconSize: [0, 0], html: sitePin(site.name, free, site.lots.length, mine) }),
+          icon: L.divIcon({ className: "", iconSize: [0, 0], html: sitePin(site.name, free, site.lots.length) }),
         })
-          .on("click", () => goTo(site.slug))
+          .on("click", () => flyTo(site.slug))
           .addTo(group);
       }
     }
@@ -362,7 +323,7 @@ export function SatelliteMap({
     return () => {
       group.remove();
     };
-  }, [drawn, current, selected, dimmed, far, goTo]);
+  }, [drawn, selected, dimmed, far, flyTo]);
 
   useEffect(() => {
     if (planPane.current) planPane.current.style.opacity = String(planOpacity);
@@ -386,7 +347,7 @@ export function SatelliteMap({
         <div
           ref={box}
           className="satellite-map h-full w-full"
-          aria-label={drawn.length > 1 ? `Satellite map of ${drawn.map((s) => s.name).join(" and ")}` : `Satellite map of ${here?.name ?? "the site"}`}
+          aria-label={drawn.length > 1 ? `Satellite map of ${drawn.map((s) => s.name).join(" and ")}` : `Satellite map of ${drawn[0]?.name ?? "the site"}`}
         />
 
         {drawn.length > 1 ? (
@@ -395,11 +356,11 @@ export function SatelliteMap({
             aria-label="Show on the map"
             className="absolute top-3 right-3 z-[1000] flex max-w-[calc(100%-4.5rem)] overflow-x-auto rounded-lg bg-white/92 p-0.5 shadow-[0_1px_4px_rgb(0_0_0/0.25)] backdrop-blur-sm"
           >
-            <SiteButton active={framed === "all"} onClick={() => goTo("all")}>
+            <SiteButton active={framed === "all"} onClick={() => flyTo("all")}>
               {drawn.length === 2 ? "Both sites" : "All sites"}
             </SiteButton>
             {drawn.map((s) => (
-              <SiteButton key={s.slug} active={framed === s.slug} onClick={() => goTo(s.slug)}>
+              <SiteButton key={s.slug} active={framed === s.slug} onClick={() => flyTo(s.slug)}>
                 {s.name}
               </SiteButton>
             ))}
@@ -459,10 +420,7 @@ function boundsOf(sites: Site[]) {
  * A site's pin and name tag, anchored on the site's middle. Styled inline, like the lot letters,
  * because Leaflet builds these elements itself. Shown only while zoomed out (--site-display).
  */
-function sitePin(name: string, free: number, total: number, current: boolean) {
-  const dot = current
-    ? '<span style="display:inline-block;width:7px;height:7px;margin:0 6px 1px 0;border-radius:50%;background:#c8102e;vertical-align:middle"></span>'
-    : "";
+function sitePin(name: string, free: number, total: number) {
   return (
     '<span style="position:absolute;left:0;top:0;display:var(--site-display,none);cursor:pointer">' +
     // A soft shadow where the pin touches the ground.
@@ -472,7 +430,7 @@ function sitePin(name: string, free: number, total: number, current: boolean) {
     '<circle cx="12" cy="11.6" r="4.2" fill="#fff"/></svg>' +
     '<span class="site-tag" style="position:absolute;left:0;bottom:48px;transform:translateX(-50%);display:grid;gap:1px;padding:6px 10px 7px;' +
     'border-radius:8px;background:#fff;color:#0b0b0b;white-space:nowrap;text-align:left;box-shadow:0 2px 10px rgb(0 0 0 / .35)">' +
-    `<span style="font:600 12.5px/1.25 var(--font-sans)">${dot}${escapeHtml(name)}</span>` +
+    `<span style="font:600 12.5px/1.25 var(--font-sans)">${escapeHtml(name)}</span>` +
     `<span style="font:500 10.5px/1.3 var(--font-mono);letter-spacing:.02em;color:#6b6b6b">${free} of ${total} available</span>` +
     '<span style="position:absolute;left:50%;bottom:-4px;width:9px;height:9px;background:#fff;transform:translateX(-50%) rotate(45deg);border-radius:0 0 2px 0"></span>' +
     "</span></span>"

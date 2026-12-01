@@ -1,5 +1,5 @@
-// Lots: every saleable lot in the current project on the map and in a table, and each lot's
-// price, papers, availability and history. Open a lot straight away with /lots?lot=E.
+// Lots: every saleable lot in every subdivision, on the map and in a table, and each lot's
+// price, papers, availability and history. Open a lot straight away with /lots?lot=466-E.
 // The map opens on satellite with every subdivision in view.
 import type { Metadata } from "next";
 import { connection } from "next/server";
@@ -9,8 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/format";
 import { matchesLotCode } from "@/data/projects";
 import { can } from "@/lib/permissions";
-import { getCurrentProject } from "@/lib/project";
-import { getLotsPage, getMapSites } from "@/lib/queries/lots";
+import { getLotsPage } from "@/lib/queries/lots";
 import { requirePermission } from "@/lib/session";
 import { LotsWorkspace } from "./lots-workspace";
 
@@ -27,8 +26,7 @@ export default function LotsPage({ searchParams }: PageProps<"/lots">) {
 async function Lots({ searchParams }: Pick<PageProps<"/lots">, "searchParams">) {
   await connection();
   const user = await requirePermission({ lot: ["view"] });
-  const project = await getCurrentProject();
-  const [data, sites, params] = await Promise.all([getLotsPage(project), getMapSites(), searchParams]);
+  const [data, params] = await Promise.all([getLotsPage(), searchParams]);
 
   if (!data) {
     return (
@@ -45,15 +43,15 @@ async function Lots({ searchParams }: Pick<PageProps<"/lots">, "searchParams">) 
 
   return (
     <div className="dash-enter">
-      <PageTitle eyebrow={`Inventory · ${data.project.name}`} title="Lots">
-        {data.lots.length} saleable lots · {formatNumber(Math.round(area))} sq.m. · {available} available
+      <PageTitle eyebrow="Inventory" title="Lots">
+        {data.lots.length} saleable lots
+        {data.sites.length > 1 ? ` in ${data.sites.length} subdivisions` : ""} · {formatNumber(Math.round(area))} sq.m. ·{" "}
+        {available} available
       </PageTitle>
       <LotsWorkspace
         lots={data.lots}
         events={data.events}
-        placement={data.placement}
-        project={data.project.slug}
-        sites={sites}
+        sites={data.sites}
         initialLot={initialLot}
         canManage={can(user.role, { lot: ["manage"] })}
       />

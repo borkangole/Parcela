@@ -6,7 +6,6 @@ import { PageTitle } from "@/components/app/page-header";
 import { PeopleSkeleton } from "@/components/people/people-skeleton";
 import { todayInManila } from "@/lib/dates";
 import { can } from "@/lib/permissions";
-import { getCurrentProject } from "@/lib/project";
 import { getContracts, getPayments, suggestReceiptNo } from "@/lib/queries/contracts";
 import { requirePermission } from "@/lib/session";
 import { PaymentsWorkspace } from "./payments-workspace";
@@ -24,10 +23,9 @@ export default function PaymentsPage() {
 async function Payments() {
   await connection();
   const user = await requirePermission({ payment: ["view"], agent: ["manage"] });
-  const project = await getCurrentProject();
   const [payments, contracts, suggestedReceipt] = await Promise.all([
-    getPayments({ projectId: project?.id }),
-    getContracts({ projectId: project?.id }),
+    getPayments(),
+    getContracts(),
     suggestReceiptNo(),
   ]);
   const today = todayInManila();
@@ -35,7 +33,7 @@ async function Payments() {
 
   return (
     <div className="dash-enter">
-      <PageTitle eyebrow={`Money · ${project?.name ?? ""}`} title="Payments">
+      <PageTitle eyebrow="Money" title="Payments">
         {waiting.length === 0
           ? "Nothing waiting to be verified."
           : `${waiting.length} ${waiting.length === 1 ? "payment is" : "payments are"} waiting to be verified.`}

@@ -25,28 +25,30 @@ const peso = (c: number) => formatPesoExact(c / 100);
 const EXAMPLE_PRICE = 100_000_000; // ₱1,000,000 in centavos, for the worked example
 
 export function SettingsWorkspace({
-  project,
+  projects,
   rule,
   today,
   me,
 }: {
-  project: ProjectSettings | null;
+  /** Every subdivision: each has its own standard terms and details. */
+  projects: ProjectSettings[];
   rule: CommissionRule;
   today: string;
   me: { name: string; email: string; role: string };
 }) {
   return (
     <div className="space-y-6">
-      {project ? (
-        // Keyed by project, so switching projects starts the form from that project's terms.
-        <TermsCard
-          key={project.id}
-          projectId={project.id}
-          projectName={project.name}
-          defaults={project.defaults}
-          saved={project.defaultsSaved}
-          today={today}
-        />
+      {projects.length ? (
+        projects.map((project) => (
+          <TermsCard
+            key={project.id}
+            projectId={project.id}
+            projectName={project.name}
+            defaults={project.defaults}
+            saved={project.defaultsSaved}
+            today={today}
+          />
+        ))
       ) : (
         <Card title="Standard contract terms">
           <p className="text-[0.875rem] text-grey">The project isn&apos;t set up yet. Run the seed first.</p>
@@ -70,7 +72,9 @@ export function SettingsWorkspace({
               page.
             </p>
           </Card>
-          {project ? <ProjectCard key={project.id} project={project} /> : null}
+          {projects.map((project) => (
+            <ProjectCard key={project.id} project={project} />
+          ))}
         </div>
       </div>
     </div>
@@ -342,7 +346,7 @@ function ProjectCard({ project }: { project: ProjectSettings }) {
   const dirty = name !== project.name || location !== (project.location ?? "") || notes !== (project.notes ?? "");
 
   return (
-    <Card title="Project details">
+    <Card title={`Subdivision · ${project.name}`}>
       <dl className="mb-5 space-y-1 text-[0.8125rem]">
         <Line k="Area" v={`${formatNumber(project.grossArea)} sq.m.`} />
         <Line k="Lots for sale" v={String(project.saleableLots)} />

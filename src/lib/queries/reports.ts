@@ -4,11 +4,10 @@ import "server-only";
 import { desc, eq } from "drizzle-orm";
 import { STATUS_LABEL } from "@/components/lots/lot-status";
 import { db } from "@/db";
-import { agents, blocks, buyers, contracts, lots } from "@/db/schema";
+import { agents, blocks, buyers, contracts, lots, projects } from "@/db/schema";
 import { CONTRACT_STATUS_LABEL } from "@/lib/contracts";
 import { dateToDay, daysBetween, formatDayWithYear } from "@/lib/dates";
 import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS } from "@/lib/payments";
-import type { ProjectRef } from "@/lib/project";
 import type { Figure, Period, Report, ReportId, ReportTable } from "@/lib/reports";
 import { getCommissions } from "@/lib/queries/commissions";
 import { getContracts, getPayments } from "@/lib/queries/contracts";
@@ -24,25 +23,25 @@ export function describePeriod(p: Period): string {
   return p.from === p.to ? formatDayWithYear(p.from) : `${formatDayWithYear(p.from)} to ${formatDayWithYear(p.to)}`;
 }
 
-/** A report for one project (the one picked in the switcher). */
-export async function buildReport(id: ReportId, period: Period, today: string, project: ProjectRef): Promise<Report> {
+/** A report across every subdivision. */
+export async function buildReport(id: ReportId, period: Period, today: string): Promise<Report> {
   switch (id) {
     case "sales":
-      return salesReport(period, project.id);
+      return salesReport(period);
     case "collections":
-      return collectionsReport(period, project.id);
+      return collectionsReport(period);
     case "receivables":
-      return receivablesReport(today, project.id);
+      return receivablesReport(today);
     case "inventory":
-      return inventoryReport(project);
+      return inventoryReport();
     case "commissions":
-      return commissionsReport(period, project.id);
+      return commissionsReport(period);
   }
 }
 
 // ─────────────────────────── Sales ───────────────────────────
 
-async function salesReport(p: Period, projectId: string): Promise<Report> {
+async function salesReport(p: Period): Promise<Report> {
   const rows = await db
     .select({
       id: contracts.id,
@@ -53,16 +52,17 @@ async function salesReport(p: Period, projectId: string): Promise<Report> {
       cancelledAt: contracts.cancelledAt,
       lotCode: lots.code,
       area: lots.area,
+      site: projects.name,
       block: blocks.name,
       buyer: buyers.fullName,
       agent: agents.fullName,
     })
     .from(contracts)
     .innerJoin(lots, eq(lots.id, contracts.lotId))
+    .innerJoin(projects, eq(projects.id, lots.projectId))
     .leftJoin(blocks, eq(blocks.id, lots.blockId))
     .innerJoin(buyers, eq(buyers.id, contracts.buyerId))
     .leftJoin(agents, eq(agents.id, contracts.agentId))
-    .where(eq(lots.projectId, projectId))
     .orderBy(desc(contracts.reservedAt));
 
   const made = rows.filter((r) => within(dateToDay(r.reservedAt), p));
@@ -98,6 +98,7 @@ async function salesReport(p: Period, projectId: string): Promise<Report> {
       { key: "date", label: "Reserved", kind: "date" },
       { key: "contract", label: "Contract" },
       { key: "lot", label: "Lot" },
+      { key: "site", label: "Subdivision" },
       { key: "block", label: "Block" },
       { key: "area", label: "Area (sq.m.)", kind: "area" },
       { key: "buyer", label: "Buyer" },
@@ -109,6 +110,7 @@ async function salesReport(p: Period, projectId: string): Promise<Report> {
       date: dateToDay(r.reservedAt),
       contract: r.contractNo,
       lot: r.lotCode,
+      site: r.site,
       block: r.block,
       area: Number(r.area),
       buyer: r.buyer,
@@ -147,8 +149,8 @@ async function salesReport(p: Period, projectId: string): Promise<Report> {
 
 // ─────────────────────────── Collections ───────────────────────────
 
-async function collectionsReport(p: Period, projectId: string): Promise<Report> {
-  const all = await getPayments({ projectId });
+async function collectionsReport(p: Period): Promise<Report> {
+  const all = await getPayments();
   const verified = all.filter((x) => x.status === "VERIFIED" && within(x.paidOn, p)).sort((a, b) => a.paidOn.localeCompare(b.paidOn));
   const waiting = all.filter((x) => x.status === "PENDING" && within(x.paidOn, p));
   const total = sum(verified, (x) => x.amount);
@@ -257,8 +259,8 @@ const BUCKETS = [
   ["d90p", "Over 90 days", 91, Infinity],
 ] as const;
 
-async function receivablesReport(today: string, projectId: string): Promise<Report> {
-  const open = (await getContracts({ projectId })).filter((c) => c.status === "RESERVED" || c.status === "ACTIVE");
+async function receivablesReport(today: string): Promise<Report> {
+  const open = (await getContracts()).filter((c) => c.status === "RESERVED" || c.status === "ACTIVE");
   const rows = open
     .map((c) => {
       const aging: Record<string, number> = { d30: 0, d60: 0, d90: 0, d90p: 0 };
@@ -332,16 +334,19 @@ async function receivablesReport(today: string, projectId: string): Promise<Repo
 
 // ─────────────────────────── Inventory ───────────────────────────
 
-async function inventoryReport(project: ProjectRef): Promise<Report> {
-  const data = await getLotsPage(project);
+async function inventoryReport(): Promise<Report> {
+  const data = await getLotsPage();
   const all = data?.lots ?? [];
   const price = (l: (typeof all)[number]) => (l.totalPrice ? cents(l.totalPrice) : 0);
-  const blockNames = [...new Set(all.map((l) => l.block ?? "—"))];
+  // Blocks are named within a subdivision ("01" in both), so each row is a subdivision's block.
+  const blockKeys = [...new Set(all.map((l) => `${l.siteName}|${l.block ?? "—"}`))];
 
-  const byBlock = blockNames.map((block) => {
-    const ls = all.filter((l) => (l.block ?? "—") === block);
+  const byBlock = blockKeys.map((key) => {
+    const [site, block] = key.split("|");
+    const ls = all.filter((l) => l.siteName === site && (l.block ?? "—") === block);
     const available = ls.filter((l) => l.status === "AVAILABLE");
     return {
+      site,
       block: `Block ${block}`,
       lots: ls.length,
       available: available.length,
@@ -362,7 +367,7 @@ async function inventoryReport(project: ProjectRef): Promise<Report> {
   return {
     id: "inventory",
     title: "Inventory",
-    summary: `Every saleable lot in ${data?.project.name ?? "the project"}, by block.`,
+    summary: `Every saleable lot in ${(data?.sites ?? []).map((s) => s.name).join(" and ") || "the subdivisions"}, by block.`,
     figures: [
       {
         label: "Available",
@@ -383,6 +388,7 @@ async function inventoryReport(project: ProjectRef): Promise<Report> {
         id: "inventory-by-block",
         title: "By block",
         columns: [
+          { key: "site", label: "Subdivision" },
           { key: "block", label: "Block" },
           { key: "lots", label: "Lots", kind: "number" },
           { key: "available", label: "Available", kind: "number" },
@@ -394,7 +400,7 @@ async function inventoryReport(project: ProjectRef): Promise<Report> {
         ],
         rows: byBlock,
         totals: {
-          block: "Total",
+          site: "Total",
           lots: all.length,
           available: available.length,
           reserved,
@@ -410,6 +416,7 @@ async function inventoryReport(project: ProjectRef): Promise<Report> {
         title: "Available lots",
         columns: [
           { key: "lot", label: "Lot" },
+          { key: "site", label: "Subdivision" },
           { key: "block", label: "Block" },
           { key: "area", label: "Area (sq.m.)", kind: "area" },
           { key: "perSqm", label: "Price per sq.m.", kind: "money" },
@@ -417,6 +424,7 @@ async function inventoryReport(project: ProjectRef): Promise<Report> {
         ],
         rows: available.map((l) => ({
           lot: l.code,
+          site: l.siteName,
           block: l.block,
           area: l.area,
           perSqm: l.pricePerSqm ? cents(l.pricePerSqm) : null,
@@ -431,8 +439,8 @@ async function inventoryReport(project: ProjectRef): Promise<Report> {
 
 // ─────────────────────────── Commissions ───────────────────────────
 
-async function commissionsReport(p: Period, projectId: string): Promise<Report> {
-  const all = (await getCommissions({ projectId })).filter((c) => c.status !== "CANCELLED");
+async function commissionsReport(p: Period): Promise<Report> {
+  const all = (await getCommissions()).filter((c) => c.status !== "CANCELLED");
   const earned = all.filter((c) => within(c.eligibleOn, p) || (c.status === "PAID" && !c.eligibleOn && within(c.paidOn, p)));
   const paid = all.filter((c) => c.status === "PAID" && within(c.paidOn, p));
   const owed = all.filter((c) => c.status === "ELIGIBLE");
