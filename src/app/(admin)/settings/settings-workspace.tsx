@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { type SettingsResult, updateContractDefaults, updateProjectDetails } from "@/actions/settings";
 import { ChangePasswordForm } from "@/components/account/change-password-form";
+import { SubdivisionPicker, type SubdivisionOption } from "@/components/account/subdivision-picker";
 import { Field, Money, Suffix, Toggle } from "@/components/forms/fields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,10 +27,13 @@ const EXAMPLE_PRICE = 100_000_000; // ₱1,000,000 in centavos, for the worked e
 
 export function SettingsWorkspace({
   projects,
+  subdivisions,
   rule,
   today,
   me,
 }: {
+  /** Which subdivisions this person sees across the app. */
+  subdivisions: { options: SubdivisionOption[]; picked: string[] };
   /** Every subdivision: each has its own standard terms and details. */
   projects: ProjectSettings[];
   rule: CommissionRule;
@@ -38,6 +42,15 @@ export function SettingsWorkspace({
 }) {
   return (
     <div className="space-y-6">
+      {subdivisions.options.length > 1 ? (
+        <Card title="Subdivisions you see" id="subdivisions">
+          <p className="-mt-1 mb-4 text-[0.8125rem] text-grey">
+            The dashboard, lots and maps, contracts, payments, commissions, the calendar and reports show what you pick here.
+          </p>
+          <SubdivisionPicker options={subdivisions.options} picked={subdivisions.picked} />
+        </Card>
+      ) : null}
+
       {projects.length ? (
         projects.map((project) => (
           <TermsCard

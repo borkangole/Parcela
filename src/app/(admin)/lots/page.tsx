@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/format";
 import { matchesLotCode } from "@/data/projects";
 import { can } from "@/lib/permissions";
+import { getShownProjects } from "@/lib/project";
 import { getLotsPage } from "@/lib/queries/lots";
 import { requirePermission } from "@/lib/session";
 import { LotsWorkspace } from "./lots-workspace";
@@ -26,7 +27,7 @@ export default function LotsPage({ searchParams }: PageProps<"/lots">) {
 async function Lots({ searchParams }: Pick<PageProps<"/lots">, "searchParams">) {
   await connection();
   const user = await requirePermission({ lot: ["view"] });
-  const [data, params] = await Promise.all([getLotsPage(), searchParams]);
+  const [data, params] = await Promise.all([getShownProjects().then(getLotsPage), searchParams]);
 
   if (!data) {
     return (

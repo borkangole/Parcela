@@ -1,13 +1,14 @@
 // Reports: the numbers the office hands to the owner and the accountant. Each report is
 // built from the same data the other pages use, so a figure here always matches there.
 import "server-only";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { STATUS_LABEL } from "@/components/lots/lot-status";
 import { db } from "@/db";
 import { agents, blocks, buyers, contracts, lots, projects } from "@/db/schema";
 import { CONTRACT_STATUS_LABEL } from "@/lib/contracts";
 import { dateToDay, daysBetween, formatDayWithYear } from "@/lib/dates";
 import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS } from "@/lib/payments";
+import type { ProjectRef } from "@/lib/project";
 import type { Figure, Period, Report, ReportId, ReportTable } from "@/lib/reports";
 import { getCommissions } from "@/lib/queries/commissions";
 import { getContracts, getPayments } from "@/lib/queries/contracts";
@@ -23,25 +24,26 @@ export function describePeriod(p: Period): string {
   return p.from === p.to ? formatDayWithYear(p.from) : `${formatDayWithYear(p.from)} to ${formatDayWithYear(p.to)}`;
 }
 
-/** A report across every subdivision. */
-export async function buildReport(id: ReportId, period: Period, today: string): Promise<Report> {
+/** A report across the given subdivisions (every one when left out). */
+export async function buildReport(id: ReportId, period: Period, today: string, only?: ProjectRef[]): Promise<Report> {
+  const ids = only?.map((p) => p.id);
   switch (id) {
     case "sales":
-      return salesReport(period);
+      return salesReport(period, ids);
     case "collections":
-      return collectionsReport(period);
+      return collectionsReport(period, ids);
     case "receivables":
-      return receivablesReport(today);
+      return receivablesReport(today, ids);
     case "inventory":
-      return inventoryReport();
+      return inventoryReport(only);
     case "commissions":
-      return commissionsReport(period);
+      return commissionsReport(period, ids);
   }
 }
 
 // ─────────────────────────── Sales ───────────────────────────
 
-async function salesReport(p: Period): Promise<Report> {
+async function salesReport(p: Period, ids?: string[]): Promise<Report> {
   const rows = await db
     .select({
       id: contracts.id,
@@ -63,6 +65,7 @@ async function salesReport(p: Period): Promise<Report> {
     .leftJoin(blocks, eq(blocks.id, lots.blockId))
     .innerJoin(buyers, eq(buyers.id, contracts.buyerId))
     .leftJoin(agents, eq(agents.id, contracts.agentId))
+    .where(ids ? inArray(lots.projectId, ids) : undefined)
     .orderBy(desc(contracts.reservedAt));
 
   const made = rows.filter((r) => within(dateToDay(r.reservedAt), p));
@@ -149,8 +152,8 @@ async function salesReport(p: Period): Promise<Report> {
 
 // ─────────────────────────── Collections ───────────────────────────
 
-async function collectionsReport(p: Period): Promise<Report> {
-  const all = await getPayments();
+async function collectionsReport(p: Period, ids?: string[]): Promise<Report> {
+  const all = await getPayments({ projectIds: ids });
   const verified = all.filter((x) => x.status === "VERIFIED" && within(x.paidOn, p)).sort((a, b) => a.paidOn.localeCompare(b.paidOn));
   const waiting = all.filter((x) => x.status === "PENDING" && within(x.paidOn, p));
   const total = sum(verified, (x) => x.amount);
@@ -259,8 +262,8 @@ const BUCKETS = [
   ["d90p", "Over 90 days", 91, Infinity],
 ] as const;
 
-async function receivablesReport(today: string): Promise<Report> {
-  const open = (await getContracts()).filter((c) => c.status === "RESERVED" || c.status === "ACTIVE");
+async function receivablesReport(today: string, ids?: string[]): Promise<Report> {
+  const open = (await getContracts({ projectIds: ids })).filter((c) => c.status === "RESERVED" || c.status === "ACTIVE");
   const rows = open
     .map((c) => {
       const aging: Record<string, number> = { d30: 0, d60: 0, d90: 0, d90p: 0 };
@@ -334,8 +337,8 @@ async function receivablesReport(today: string): Promise<Report> {
 
 // ─────────────────────────── Inventory ───────────────────────────
 
-async function inventoryReport(): Promise<Report> {
-  const data = await getLotsPage();
+async function inventoryReport(only?: ProjectRef[]): Promise<Report> {
+  const data = await getLotsPage(only);
   const all = data?.lots ?? [];
   const price = (l: (typeof all)[number]) => (l.totalPrice ? cents(l.totalPrice) : 0);
   // Blocks are named within a subdivision ("01" in both), so each row is a subdivision's block.
@@ -439,8 +442,8 @@ async function inventoryReport(): Promise<Report> {
 
 // ─────────────────────────── Commissions ───────────────────────────
 
-async function commissionsReport(p: Period): Promise<Report> {
-  const all = (await getCommissions()).filter((c) => c.status !== "CANCELLED");
+async function commissionsReport(p: Period, ids?: string[]): Promise<Report> {
+  const all = (await getCommissions({ projectIds: ids })).filter((c) => c.status !== "CANCELLED");
   const earned = all.filter((c) => within(c.eligibleOn, p) || (c.status === "PAID" && !c.eligibleOn && within(c.paidOn, p)));
   const paid = all.filter((c) => c.status === "PAID" && within(c.paidOn, p));
   const owed = all.filter((c) => c.status === "ELIGIBLE");

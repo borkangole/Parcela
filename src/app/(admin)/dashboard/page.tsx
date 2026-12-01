@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatLongDate, formatNumber, formatPeso, formatShortDate } from "@/lib/format";
 import { type LotStatus } from "@/components/lots/lot-status";
 import { formatDay, todayInManila } from "@/lib/dates";
-import { getProjects } from "@/lib/project";
+import { getShownProjectIds, getShownProjects } from "@/lib/project";
 import { getUpcomingDue } from "@/lib/queries/contracts";
 import {
   getFollowUpsDue,
@@ -39,8 +39,8 @@ const ORDER: LotStatus[] = ["SOLD", "RESERVED", "AVAILABLE", "UNAVAILABLE"];
 async function Dashboard() {
   await connection();
   const today = todayInManila();
-  // Every subdivision at once.
-  const projects = await getProjects();
+  // The subdivisions this person shows (Settings), all of them by default.
+  const [projects, ids] = await Promise.all([getShownProjects(), getShownProjectIds()]);
   const inventories = (await Promise.all(projects.map((p) => getProjectLots(p)))).filter((i) => i !== null);
   if (!inventories.length) {
     return (
@@ -52,11 +52,11 @@ async function Dashboard() {
     );
   }
   const [ledger, due, trend, followUps, lapsed] = await Promise.all([
-    getLedger(),
-    getUpcomingDue(null, 7),
-    getMonthlyTrend(),
+    getLedger(ids),
+    getUpcomingDue(ids, 7),
+    getMonthlyTrend(ids),
     getFollowUpsDue(today),
-    getLapsedReservations(today),
+    getLapsedReservations(today, ids),
   ]);
 
   const counts: Record<LotStatus, number> = { AVAILABLE: 0, RESERVED: 0, SOLD: 0, UNAVAILABLE: 0 };

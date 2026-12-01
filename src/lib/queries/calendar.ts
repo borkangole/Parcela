@@ -25,14 +25,16 @@ export async function getCalendarItems(opts: {
   agentId?: string;
   userId?: string;
   forAgentApp?: boolean;
+  /** Only these subdivisions' payments and commissions; all of them when left out. */
+  projectIds?: string[];
 }): Promise<CalendarItem[]> {
   const { from, to, today, agentId } = opts;
   const inRange = (d: string | null | undefined): d is string => !!d && d >= from && d <= to;
   const items: CalendarItem[] = [];
 
   const [contracts, commissions, followUps, evs] = await Promise.all([
-    getContracts(),
-    getCommissions(agentId ? { agentId } : {}),
+    getContracts({ projectIds: opts.projectIds }),
+    getCommissions({ ...(agentId ? { agentId } : {}), projectIds: opts.projectIds }),
     db
       .select({
         id: inquiries.id,

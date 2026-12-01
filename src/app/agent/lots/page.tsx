@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber, formatPrice } from "@/lib/format";
 import { shortLotCode } from "@/data/projects";
+import { getShownProjects } from "@/lib/project";
 import { getLotsPage } from "@/lib/queries/lots";
 import { requirePermission } from "@/lib/session";
 
@@ -22,7 +23,7 @@ export default function AgentLots() {
 async function AvailableLots() {
   await connection();
   await requirePermission({ lot: ["view"] });
-  const data = await getLotsPage();
+  const data = await getLotsPage(await getShownProjects());
   const sites = data?.sites ?? [];
   const available = (data?.lots ?? []).filter((l) => l.status === "AVAILABLE");
 

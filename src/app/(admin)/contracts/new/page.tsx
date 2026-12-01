@@ -12,7 +12,7 @@ import { todayInManila } from "@/lib/dates";
 import { getActiveAgents } from "@/lib/queries/inquiries";
 import { getBuyers } from "@/lib/queries/contracts";
 import { matchesLotCode } from "@/data/projects";
-import { getProjects } from "@/lib/project";
+import { getShownProjects } from "@/lib/project";
 import { getLotsPage } from "@/lib/queries/lots";
 import { getContractDefaults } from "@/lib/queries/settings";
 import { requirePermission } from "@/lib/session";
@@ -31,13 +31,8 @@ export default function NewContractPage({ searchParams }: PageProps<"/contracts/
 async function NewContract({ searchParams }: Pick<PageProps<"/contracts/new">, "searchParams">) {
   await connection();
   await requirePermission({ contract: ["create"] });
-  const [data, buyers, agents, params, projects] = await Promise.all([
-    getLotsPage(),
-    getBuyers(),
-    getActiveAgents(),
-    searchParams,
-    getProjects(),
-  ]);
+  const projects = await getShownProjects();
+  const [data, buyers, agents, params] = await Promise.all([getLotsPage(projects), getBuyers(), getActiveAgents(), searchParams]);
   // Each subdivision has its own standard terms; the form switches to them with the lot.
   const defaults = Object.fromEntries(
     await Promise.all(projects.map(async (p) => [p.slug, await getContractDefaults(p.id)] as const)),

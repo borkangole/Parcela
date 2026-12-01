@@ -3,7 +3,7 @@ import "server-only";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { planOrder } from "@/data/projects";
-import { getProjects } from "@/lib/project";
+import { type ProjectRef, getProjects } from "@/lib/project";
 import type { MapSite } from "@/components/lots/site-map";
 import { auditLogs, blocks, contracts, lots, user } from "@/db/schema";
 import type { LotStatus } from "@/components/lots/lot-status";
@@ -37,9 +37,12 @@ export type LotEvent = {
   after: Record<string, unknown> | null;
 };
 
-/** Every saleable lot in every subdivision, subdivision by subdivision in plan order, with history. */
-export async function getLotsPage() {
-  const list = await getProjects();
+/**
+ * Every saleable lot in the given subdivisions (all of them by default), subdivision by
+ * subdivision in plan order, with history.
+ */
+export async function getLotsPage(only?: ProjectRef[]) {
+  const list = only ?? (await getProjects());
   if (!list.length) return null;
 
   const rows = await db
@@ -58,7 +61,7 @@ export async function getLotsPage() {
     })
     .from(lots)
     .leftJoin(blocks, eq(blocks.id, lots.blockId))
-    .where(eq(lots.type, "SALEABLE"));
+    .where(and(eq(lots.type, "SALEABLE"), inArray(lots.projectId, list.map((p) => p.id))));
 
   const open = await db
     .select({ lotId: contracts.lotId, id: contracts.id, contractNo: contracts.contractNo })

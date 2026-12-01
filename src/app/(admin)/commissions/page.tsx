@@ -10,6 +10,7 @@ import { formatPesoExact } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { getCommissionRule, getCommissions } from "@/lib/queries/commissions";
 import { requirePermission } from "@/lib/session";
+import { getShownProjectIds } from "@/lib/project";
 import { CommissionsWorkspace } from "./commissions-workspace";
 
 export const metadata: Metadata = { title: "Commissions | Parcela" };
@@ -26,7 +27,8 @@ async function Commissions() {
   await connection();
   const user = await requirePermission({ commission: ["view"], agent: ["manage"] });
   await backfillCommissions(); // older sales, from before commissions were tracked
-  const [rows, rule] = await Promise.all([getCommissions(), getCommissionRule()]);
+  const projectIds = await getShownProjectIds();
+  const [rows, rule] = await Promise.all([getCommissions({ projectIds }), getCommissionRule()]);
   const ready = rows.filter((r) => r.status === "ELIGIBLE");
   const owed = ready.reduce((s, r) => s + r.amount, 0);
   const agents = new Set(ready.map((r) => r.agentId)).size;

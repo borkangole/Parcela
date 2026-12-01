@@ -11,6 +11,7 @@ import { can } from "@/lib/permissions";
 import { getCalendarItems, getInquiryChoices } from "@/lib/queries/calendar";
 import { getActiveAgents, getLotOptions } from "@/lib/queries/inquiries";
 import { requirePermission } from "@/lib/session";
+import { getShownProjectIds } from "@/lib/project";
 import { CalendarWorkspace } from "./calendar-workspace";
 
 export const metadata: Metadata = { title: "Calendar | Parcela" };
@@ -33,12 +34,13 @@ async function Calendar({ searchParams }: Pick<PageProps<"/calendar">, "searchPa
   const from = weeks[0][0];
   const to = weeks[weeks.length - 1][6];
 
+  const projectIds = await getShownProjectIds();
   const [items, agents, inquiries, lots, upcoming] = await Promise.all([
-    getCalendarItems({ from, to, today }),
+    getCalendarItems({ from, to, today, projectIds }),
     getActiveAgents(),
     getInquiryChoices(),
     getLotOptions(),
-    getCalendarItems({ from: today, to: today, today }),
+    getCalendarItems({ from: today, to: today, today, projectIds }),
   ]);
   const visits = upcoming.filter((i) => i.layer === "EVENT" && !i.event?.cancelled).length;
   const due = upcoming.length - visits;

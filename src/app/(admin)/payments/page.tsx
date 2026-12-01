@@ -8,6 +8,7 @@ import { todayInManila } from "@/lib/dates";
 import { can } from "@/lib/permissions";
 import { getContracts, getPayments, suggestReceiptNo } from "@/lib/queries/contracts";
 import { requirePermission } from "@/lib/session";
+import { getShownProjectIds } from "@/lib/project";
 import { PaymentsWorkspace } from "./payments-workspace";
 
 export const metadata: Metadata = { title: "Payments | Parcela" };
@@ -23,9 +24,10 @@ export default function PaymentsPage() {
 async function Payments() {
   await connection();
   const user = await requirePermission({ payment: ["view"], agent: ["manage"] });
+  const projectIds = await getShownProjectIds();
   const [payments, contracts, suggestedReceipt] = await Promise.all([
-    getPayments(),
-    getContracts(),
+    getPayments({ projectIds }),
+    getContracts({ projectIds }),
     suggestReceiptNo(),
   ]);
   const today = todayInManila();

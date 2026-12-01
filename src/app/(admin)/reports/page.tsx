@@ -8,7 +8,7 @@ import { PageTitle } from "@/components/app/page-header";
 import { PeopleSkeleton } from "@/components/people/people-skeleton";
 import { formatDateTime } from "@/lib/format";
 import { formatDayWithYear, todayInManila } from "@/lib/dates";
-import { getProjects } from "@/lib/project";
+import { getShownProjects } from "@/lib/project";
 import { buildReport, describePeriod } from "@/lib/queries/reports";
 import { REPORTS, type ReportId, readPeriod } from "@/lib/reports";
 import { requirePermission } from "@/lib/session";
@@ -32,7 +32,7 @@ async function Reports({ searchParams }: Pick<PageProps<"/reports">, "searchPara
   const today = todayInManila();
   const kind = REPORTS.find((r) => r.id === params.r) ?? REPORTS[0];
   const period = readPeriod(params, today);
-  const projects = await getProjects();
+  const projects = await getShownProjects();
   if (!projects.length) {
     return (
       <PageTitle eyebrow="Overview" title="Reports">
@@ -40,7 +40,7 @@ async function Reports({ searchParams }: Pick<PageProps<"/reports">, "searchPara
       </PageTitle>
     );
   }
-  const report = await buildReport(kind.id as ReportId, period, today);
+  const report = await buildReport(kind.id as ReportId, period, today, projects);
 
   // The period stays the same when switching between reports.
   const periodQuery =

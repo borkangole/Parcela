@@ -94,17 +94,21 @@ export const OVERVIEW_LAYOUT: Record<string, OverviewPlace> = {
 };
 export const OVERVIEW_SIZE = { width: 396.4, height: 245.8 } as const;
 
-/** The plans with a place in the overview, in order, with their places. */
-export function overviewSites(): { plan: ProjectPlan; place: OverviewPlace }[] {
+/** The plans with a place in the overview (only these slugs, if given), with their places. */
+export function overviewSites(only?: string[]): { plan: ProjectPlan; place: OverviewPlace }[] {
   return PLANS.flatMap((plan) => {
     const place = OVERVIEW_LAYOUT[plan.slug];
-    return place ? [{ plan, place }] : [];
+    return place && (!only || only.includes(plan.slug)) ? [{ plan, place }] : [];
   });
 }
 
-/** Every plan in the overview merged into one, its shapes moved to their places. */
-export function overviewPlan(): ProjectPlan {
-  const sites = overviewSites();
+/**
+ * The plans in the overview merged into one, their shapes moved to their places. With only
+ * one plan wanted, that plan as it is.
+ */
+export function overviewPlan(only?: string[]): ProjectPlan {
+  const sites = overviewSites(only);
+  if (sites.length === 1) return sites[0].plan;
   const move = (shape: MapShape, [dx, dy]: [number, number]): MapShape => ({
     ...shape,
     label: [shape.label[0] + dx, shape.label[1] + dy],

@@ -46,7 +46,10 @@ export function AllSitesMapPanel({
   const router = useRouter();
   const { plan, lots, captions } = useMemo(() => {
     const bySlug = new Map(sites.map((s) => [s.slug, s]));
-    const captions: MapCaption[] = overviewSites().map(({ plan, place }) => {
+    const slugs = sites.map((s) => s.slug);
+    // One subdivision needs no names on the drawing; the page already says which it is.
+    const placed = sites.length > 1 ? overviewSites(slugs) : [];
+    const captions: MapCaption[] = placed.map(({ plan, place }) => {
       const site = bySlug.get(plan.slug);
       const all = site?.lots ?? [];
       const sold = all.filter((l) => l.status === "SOLD").length;
@@ -58,7 +61,7 @@ export function AllSitesMapPanel({
         meta: `${all.length} lots · ${sold} sold · ${free} available`,
       };
     });
-    return { plan: overviewPlan(), lots: sites.flatMap((s) => s.lots), captions };
+    return { plan: overviewPlan(slugs), lots: sites.flatMap((s) => s.lots), captions };
   }, [sites]);
 
   const select = onSelect ?? ((code: string) => router.push(`/lots?lot=${encodeURIComponent(code)}`));
@@ -71,9 +74,9 @@ export function AllSitesMapPanel({
       aside={aside ?? <span className="text-[0.8125rem] text-grey">Click a lot to open it</span>}
     >
       {view === "plan" ? (
-        <SiteMap plan={plan} lots={lots} size={size} captions={captions} {...selection} />
+        <SiteMap key={plan.slug} plan={plan} lots={lots} size={size} captions={captions} {...selection} />
       ) : (
-        <SatelliteMap sites={sites} focus={focus} size={size} {...selection} />
+        <SatelliteMap key={sites.map((s) => s.slug).join()} sites={sites} focus={focus} size={size} {...selection} />
       )}
     </PanelShell>
   );

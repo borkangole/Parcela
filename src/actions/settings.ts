@@ -1,13 +1,14 @@
 "use server";
 
-// The Settings page: the standard contract terms, the project's details, and your own password.
+// The Settings page: which subdivisions you see, the standard contract terms, the project's
+// details, and your own password.
 import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { db } from "@/db";
-import { auditLogs, projects } from "@/db/schema";
+import { auditLogs, projects, userSettings } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { ContractDefaultsSchema, withDefaults } from "@/lib/contract-defaults";
 import { brokeUniqueRule } from "@/lib/db-errors";
@@ -15,11 +16,35 @@ import { requirePermission, requireUser } from "@/lib/session";
 
 export type SettingsResult = { ok: true; message: string } | { ok: false; error: string };
 
-/** The project a form was for (it says which, so switching projects in another tab can't mix them up). */
+/** The project a form was for (each form says which, so two subdivisions' forms can't mix up). */
 async function project(id: unknown) {
   if (typeof id !== "string" || !id) return null;
   const [p] = await db.select().from(projects).where(eq(projects.id, id));
   return p ?? null;
+}
+
+// ─────────────────────────── Subdivisions you see ───────────────────────────
+
+/**
+ * Which subdivisions you see across the app: some of them, or all (an empty list). Only for
+ * you; everyone else keeps their own choice. Anyone signed in can set their own.
+ */
+export async function setShownSubdivisions(raw: unknown): Promise<SettingsResult> {
+  const me = await requireUser();
+  const parsed = z.array(z.string()).max(20).safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Pick the subdivisions to show." };
+  const known = (await db.select({ slug: projects.slug }).from(projects)).flatMap((p) => (p.slug ? [p.slug] : []));
+  const picked = [...new Set(parsed.data)].filter((s) => known.includes(s));
+  if (parsed.data.length && !picked.length) return { ok: false, error: "That subdivision isn't set up. Run the seed first." };
+  // Every one picked is the same as all of them, and stays right when a subdivision is added.
+  const value = picked.length === known.length ? [] : picked;
+
+  await db
+    .insert(userSettings)
+    .values({ userId: me.id, subdivisions: value })
+    .onConflictDoUpdate({ target: userSettings.userId, set: { subdivisions: value, updatedAt: new Date() } });
+  revalidatePath("/", "layout");
+  return { ok: true, message: value.length ? "Showing only the subdivision you picked." : "Showing every subdivision." };
 }
 
 // ─────────────────────────── Standard contract terms ───────────────────────────

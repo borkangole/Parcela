@@ -7,6 +7,7 @@ import { PeopleSkeleton } from "@/components/people/people-skeleton";
 import { todayInManila } from "@/lib/dates";
 import { getContracts } from "@/lib/queries/contracts";
 import { requirePermission } from "@/lib/session";
+import { getShownProjectIds } from "@/lib/project";
 import { ContractsWorkspace } from "./contracts-workspace";
 
 export const metadata: Metadata = { title: "Contracts | Parcela" };
@@ -22,7 +23,7 @@ export default function ContractsPage() {
 async function Contracts() {
   await connection();
   await requirePermission({ contract: ["view"], agent: ["manage"] });
-  const rows = await getContracts();
+  const rows = await getContracts({ projectIds: await getShownProjectIds() });
   const open = rows.filter((r) => r.status !== "CANCELLED");
   const reserved = open.filter((r) => r.status === "RESERVED").length;
 

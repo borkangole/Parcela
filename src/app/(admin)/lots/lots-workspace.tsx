@@ -176,7 +176,7 @@ export function LotsWorkspace({
               <thead>
                 <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
                   <th className="py-3 pr-3 pl-6 font-normal">Lot</th>
-                  <th className="px-3 py-3 font-normal">Subdivision</th>
+                  {sites.length > 1 ? <th className="px-3 py-3 font-normal">Subdivision</th> : null}
                   <th className="px-3 py-3 font-normal">Block</th>
                   <th className="px-3 py-3 text-right font-normal">Area</th>
                   <th className="px-3 py-3 text-right font-normal">Per sq.m.</th>
@@ -210,7 +210,7 @@ export function LotsWorkspace({
                       </button>
                       {l.notes ? <p className="mt-0.5 max-w-[22rem] truncate text-[0.75rem] text-grey">{l.notes}</p> : null}
                     </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-grey">{l.siteName}</td>
+                    {sites.length > 1 ? <td className="px-3 py-3 whitespace-nowrap text-grey">{l.siteName}</td> : null}
                     <td className="px-3 py-3 text-grey">{l.block}</td>
                     <td className="px-3 py-3 text-right text-ink tabular-nums">
                       {formatNumber(l.area)} <span className="text-grey">sq.m.</span>

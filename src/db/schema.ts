@@ -395,6 +395,18 @@ export const events = pgTable(
   (t) => [index("events_day_idx").on(t.day), index("events_agent_idx").on(t.agentId)],
 );
 
+// ─────────────────────────── Personal settings ───────────────────────────
+
+// Each person's own choices. Which subdivisions they see: a list of plan slugs
+// ("costa-preciosa", "consolacion"); empty means all of them.
+export const userSettings = pgTable("user_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  subdivisions: text("subdivisions").array().notNull().default(sql`'{}'::text[]`),
+  updatedAt: updatedAt(),
+});
+
 // ─────────────────────────── Audit ───────────────────────────
 
 export const auditLogs = pgTable(

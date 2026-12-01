@@ -1,10 +1,11 @@
-// The subdivisions. Every page covers all of them at once; each lot, contract and report row
-// says which subdivision it belongs to.
+// The subdivisions. Pages show the ones each person picked in Settings (all of them unless
+// they picked otherwise); each lot, contract and report row says which subdivision it's in.
 import "server-only";
-import { asc } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import { cache } from "react";
 import { db } from "@/db";
-import { projects } from "@/db/schema";
+import { lots, projects, userSettings } from "@/db/schema";
+import { requireUser } from "@/lib/session";
 import type { Placement, ProjectPlan } from "@/data/plan-types";
 import { planFor } from "@/data/projects";
 
@@ -38,3 +39,40 @@ export const getProjects = cache(async (): Promise<ProjectRef[]> => {
     ];
   });
 });
+
+/** The subdivision slugs this person picked in Settings; empty means all of them. */
+export const getMySubdivisions = cache(async (): Promise<string[]> => {
+  const me = await requireUser();
+  const [row] = await db
+    .select({ subdivisions: userSettings.subdivisions })
+    .from(userSettings)
+    .where(eq(userSettings.userId, me.id));
+  return row?.subdivisions ?? [];
+});
+
+/** The subdivisions this person sees: the ones they picked, or every one. */
+export const getShownProjects = cache(async (): Promise<ProjectRef[]> => {
+  const [list, picked] = await Promise.all([getProjects(), getMySubdivisions()]);
+  const chosen = list.filter((p) => picked.includes(p.slug));
+  return chosen.length ? chosen : list;
+});
+
+/** Their ids, for the queries; undefined when every subdivision is shown (no filter needed). */
+export async function getShownProjectIds(): Promise<string[] | undefined> {
+  const [list, shown] = await Promise.all([getProjects(), getShownProjects()]);
+  return shown.length === list.length ? undefined : shown.map((p) => p.id);
+}
+
+/** For the picker in Settings: every subdivision with its number of lots for sale. */
+export async function getSubdivisionOptions() {
+  const [list, counts] = await Promise.all([
+    getProjects(),
+    db
+      .select({ projectId: lots.projectId, n: count() })
+      .from(lots)
+      .where(and(eq(lots.type, "SALEABLE")))
+      .groupBy(lots.projectId),
+  ]);
+  const by = new Map(counts.map((c) => [c.projectId, c.n]));
+  return list.map((p) => ({ slug: p.slug, name: p.name, location: p.location, lots: by.get(p.id) ?? 0 }));
+}

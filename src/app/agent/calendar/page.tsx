@@ -10,6 +10,7 @@ import { can } from "@/lib/permissions";
 import { getCalendarItems, getInquiryChoices } from "@/lib/queries/calendar";
 import { getAgentForUser, getLotOptions } from "@/lib/queries/inquiries";
 import { requirePermission } from "@/lib/session";
+import { getShownProjectIds } from "@/lib/project";
 import { AgentCalendar } from "./agent-calendar";
 
 export const metadata: Metadata = { title: "My calendar | Parcela" };
@@ -49,7 +50,15 @@ async function Calendar() {
 
   const today = todayInManila();
   const [items, inquiries, lots] = await Promise.all([
-    getCalendarItems({ from: addDays(today, -90), to: addDays(today, 30), today, agentId: me.id, userId: user.id, forAgentApp: true }),
+    getCalendarItems({
+      from: addDays(today, -90),
+      to: addDays(today, 30),
+      today,
+      agentId: me.id,
+      userId: user.id,
+      forAgentApp: true,
+      projectIds: await getShownProjectIds(),
+    }),
     getInquiryChoices(me.id),
     getLotOptions(),
   ]);

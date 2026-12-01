@@ -6,9 +6,13 @@ import { db } from "@/db";
 import { planOrder } from "@/data/projects";
 import { blocks, inquiries, lots } from "@/db/schema";
 import type { ProjectRef } from "@/lib/project";
-
 import type { LotStatus } from "@/components/lots/lot-status";
+
 export type { LotStatus };
+
+/** "and l.project_id in (…)" for raw queries, or nothing when every subdivision is wanted. */
+const inProjects = (ids?: string[]) =>
+  ids ? sql`and l.project_id in (${sql.join(ids.length ? ids.map((id) => sql`${id}`) : [sql`null`], sql`, `)})` : sql``;
 
 export async function getProjectLots(project: ProjectRef | null) {
   if (!project) return null;
@@ -42,10 +46,10 @@ export async function getProjectLots(project: ProjectRef | null) {
  * - collected:     verified, non-voided payments on those contracts
  * - outstanding:   contractSales - collected
  * - pastDue:       per contract, what was due before today minus what was paid (never below 0)
- * For one subdivision, or every one when projectId is left out.
+ * For the given subdivisions, or every one when projectIds is left out.
  */
-export async function getLedger(projectId?: string | null) {
-  const inProject = projectId ? sql`and l.project_id = ${projectId}` : sql``;
+export async function getLedger(projectIds?: string[]) {
+  const inProject = inProjects(projectIds);
   const result = await db.execute<{
     contracts: string;
     contract_sales: string;
@@ -109,10 +113,10 @@ export type MonthPoint = { month: string; sales: number; contracts: number; coll
  * - sales / contracts: value and number of contracts signed that month (not cancelled)
  * - collected:         verified, non-voided payments received that month
  * - scheduled:         installments that fell due that month
- * For one subdivision, or every one when projectId is left out.
+ * For the given subdivisions, or every one when projectIds is left out.
  */
-export async function getMonthlyTrend(projectId?: string | null): Promise<MonthPoint[]> {
-  const inProject = projectId ? sql`and l.project_id = ${projectId}` : sql``;
+export async function getMonthlyTrend(projectIds?: string[]): Promise<MonthPoint[]> {
+  const inProject = inProjects(projectIds);
   const result = await db.execute<{
     month: string;
     sales: string;
@@ -171,9 +175,9 @@ export async function getFollowUpsDue(today: string) {
   return row?.n ?? 0;
 }
 
-/** Reservations whose hold date has passed without the contract moving on (one subdivision, or all). */
-export async function getLapsedReservations(today: string, projectId?: string | null) {
-  const inProject = projectId ? sql`and l.project_id = ${projectId}` : sql``;
+/** Reservations whose hold date has passed without the contract moving on (given subdivisions, or all). */
+export async function getLapsedReservations(today: string, projectIds?: string[]) {
+  const inProject = inProjects(projectIds);
   const result = await db.execute<{ id: string; contract_no: string; lot: string; buyer: string; until: Date }>(sql`
     select c.id, c.contract_no, l.code as lot, b.full_name as buyer, c.reservation_expires_at as until
     from contracts c
