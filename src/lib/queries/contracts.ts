@@ -323,6 +323,12 @@ export async function getPayments(filter: { contractId?: string; projectIds?: st
   }));
 }
 
+/** Which contract a payment belongs to, or null when there's no such payment. */
+export async function getPaymentContractId(paymentId: string): Promise<string | null> {
+  const [row] = await db.select({ contractId: payments.contractId }).from(payments).where(eq(payments.id, paymentId));
+  return row?.contractId ?? null;
+}
+
 /** The next official receipt number, guessed from the last one typed: "OR-0123" → "OR-0124". */
 export async function suggestReceiptNo(): Promise<string> {
   const [last] = await db

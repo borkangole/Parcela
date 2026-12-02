@@ -2,7 +2,7 @@
 
 // A list of payments with their state (waiting, verified, voided) and the actions an
 // admin can take: verify one, or void one with a reason.
-import { Check } from "lucide-react";
+import { Check, Printer } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { type PaymentResult, verifyPayment, voidPayment } from "@/actions/payments";
@@ -71,7 +71,7 @@ export function PaymentsTable({
               <tr key={p.id} className={cn(p.status === "VOID" && "text-grey")}>
                 <td className="py-3 pr-3 pl-6 tabular-nums">{formatDay(p.paidOn)}</td>
                 <td className="px-3 py-3">
-                  <span className={cn("font-mono", p.status === "VOID" ? "line-through" : "text-ink")}>{p.receiptNo}</span>
+                  <span className={cn("font-mono whitespace-nowrap", p.status === "VOID" ? "line-through" : "text-ink")}>{p.receiptNo}</span>
                 </td>
                 {showContract ? (
                   <td className="px-3 py-3">
@@ -95,6 +95,15 @@ export function PaymentsTable({
                 </td>
                 <td className="py-3 pr-6 pl-3">
                   <div className="flex justify-end gap-2">
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      nativeButton={false}
+                      title="Print receipt"
+                      render={<Link href={`/payments/${p.id}/receipt`} aria-label={`Print receipt ${p.receiptNo}`} />}
+                    >
+                      <Printer />
+                    </Button>
                     {p.status === "PENDING" && canVerify ? (
                       <Button size="sm" onClick={() => verify(p)} disabled={pending}>
                         {busy === p.id ? "Verifying…" : "Verify"}

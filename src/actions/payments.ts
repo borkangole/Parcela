@@ -18,7 +18,7 @@ import { brokeUniqueRule } from "@/lib/db-errors";
 import { toCentavos } from "@/lib/money";
 import { requirePermission } from "@/lib/session";
 
-export type PaymentResult = { ok: true; message: string } | { ok: false; error: string };
+export type PaymentResult = { ok: true; message: string; paymentId?: string } | { ok: false; error: string };
 
 const METHODS = ["CASH", "BANK_TRANSFER", "GCASH", "CHECK", "OTHER"] as const;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -132,7 +132,7 @@ export async function recordPayment(raw: unknown): Promise<PaymentResult> {
   }
 
   try {
-    const changed = await db.transaction(async (tx) => {
+    const { changed, paymentId } = await db.transaction(async (tx) => {
       const now = new Date();
       const [p] = await tx
         .insert(payments)
@@ -156,14 +156,15 @@ export async function recordPayment(raw: unknown): Promise<PaymentResult> {
         entityId: c.id,
         after: { paymentId: p.id, receiptNo: d.receiptNo, amount: pesoString(Number(amount)), method: d.method },
       });
-      if (!d.verifyNow) return null;
+      if (!d.verifyNow) return { changed: null, paymentId: p.id };
       const moved = await syncContract(tx, c.id, user.id);
       await syncCommission(tx, c.id, user.id);
-      return moved;
+      return { changed: moved, paymentId: p.id };
     });
     refresh(c.id);
     return {
       ok: true,
+      paymentId,
       message: d.verifyNow
         ? `Receipt ${d.receiptNo} recorded and verified.${statusNote(changed)}`
         : `Receipt ${d.receiptNo} recorded. It counts once it's verified.`,

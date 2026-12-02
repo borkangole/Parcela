@@ -2,6 +2,8 @@
 
 // Record money received: which contract, how much, when, how, and the official receipt.
 // Shows exactly which scheduled amounts it will cover before you save.
+import { Printer } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { recordPayment } from "@/actions/payments";
@@ -90,7 +92,7 @@ function Form({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ message: string; paymentId?: string } | null>(null);
 
   const [contractId, setContractId] = useState(fixedContractId ?? "");
   const c = contracts.find((x) => x.id === contractId);
@@ -131,7 +133,7 @@ function Form({
     start(async () => {
       const r = await recordPayment({ contractId, amount, paidOn, method, referenceNo, receiptNo, notes, verifyNow });
       if (!r.ok) return setError(r.error);
-      setSaved(r.message);
+      setSaved({ message: r.message, paymentId: r.paymentId });
       router.refresh();
     });
   }
@@ -144,10 +146,18 @@ function Form({
           <SheetTitle className="mt-1.5 text-[1.5rem] leading-tight font-semibold tracking-[-0.02em] text-ink">
             {amountN ? peso(amountN) : ""} from {c?.buyerName}
           </SheetTitle>
-          <SheetDescription className="mt-2 text-[0.875rem] text-grey">{saved}</SheetDescription>
+          <SheetDescription className="mt-2 text-[0.875rem] text-grey">{saved.message}</SheetDescription>
         </header>
-        <div className="px-6 py-6">
-          <Button onClick={onDone}>Done</Button>
+        <div className="flex flex-wrap gap-2 px-6 py-6">
+          {saved.paymentId ? (
+            <Button nativeButton={false} render={<Link href={`/payments/${saved.paymentId}/receipt`} />}>
+              <Printer />
+              Print receipt
+            </Button>
+          ) : null}
+          <Button variant={saved.paymentId ? "outline" : "default"} onClick={onDone}>
+            Done
+          </Button>
         </div>
       </>
     );
