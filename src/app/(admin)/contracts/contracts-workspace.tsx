@@ -81,88 +81,125 @@ export function ContractsWorkspace({ contracts, today }: { contracts: ContractRo
             : "No contracts match."}
         </p>
       ) : (
-        <div className="relative overflow-x-auto">
-          <table className="w-full min-w-[56rem] text-[0.875rem]">
-            <thead>
-              <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
-                <th className="py-3 pr-3 pl-6 font-normal">Contract</th>
-                <th className="px-3 py-3 font-normal">Buyer</th>
-                <th className="px-3 py-3 font-normal">Lot</th>
-                <th className="px-3 py-3 text-right font-normal">Price</th>
-                <th className="px-3 py-3 font-normal">Paid</th>
-                <th className="px-3 py-3 font-normal">Next due</th>
-                <th className="px-3 py-3 font-normal">Status</th>
-                <th className="py-3 pr-6 pl-3">
-                  <span className="sr-only">Open</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
-              {shown.map((r) => {
-                const pct = r.total ? Math.min(100, Math.round((r.paid / r.total) * 100)) : 0;
-                const expiring =
-                  r.status === "RESERVED" && r.reservationExpiresOn ? describeFollowUp(r.reservationExpiresOn, today) : null;
-                return (
-                  <tr
-                    key={r.id}
-                    onClick={() => router.push(`/contracts/${r.id}`)}
-                    className="group cursor-pointer transition-colors hover:bg-muted/50"
-                  >
-                    <td className="py-3 pr-3 pl-6">
-                      <Link
-                        href={`/contracts/${r.id}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="rounded-sm font-medium text-ink tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {r.contractNo}
-                      </Link>
-                      <p className="mt-0.5 text-[0.75rem] text-grey">{formatDay(r.reservedOn)}</p>
-                    </td>
-                    <td className="px-3 py-3">
-                      <p className="text-ink">{r.buyerName}</p>
-                      <p className="mt-0.5 text-[0.75rem] text-grey">{r.agentName ?? "Direct sale"}</p>
-                    </td>
-                    <td className="px-3 py-3 text-ink tabular-nums">{r.lotCode}</td>
-                    <td className="px-3 py-3 text-right text-ink tabular-nums">{peso(r.price)}</td>
-                    <td className="w-40 px-3 py-3">
-                      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <>
+          {/* Phone: one card per contract, with what's owed next */}
+          <ul className="divide-y divide-border/60 md:hidden">
+            {shown.map((r) => {
+              const pct = r.total ? Math.min(100, Math.round((r.paid / r.total) * 100)) : 0;
+              return (
+                <li key={r.id}>
+                  <Link href={`/contracts/${r.id}`} className="block px-6 py-4 transition-colors active:bg-muted/60">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="font-medium text-ink tabular-nums">{r.contractNo}</p>
+                      <ContractStatusBadge status={r.status} />
+                    </div>
+                    <p className="mt-1 text-[0.875rem] text-ink">
+                      {r.buyerName}
+                      <span className="text-grey"> · Lot {r.lotCode}</span>
+                    </p>
+                    <div className="mt-2.5 flex items-center gap-3">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                         <div className="h-full rounded-full bg-ink" style={{ width: `${pct}%` }} />
                       </div>
-                      <p className="mt-1 text-[0.75rem] text-grey tabular-nums">
+                      <p className="text-[0.75rem] text-grey tabular-nums">
                         {peso(r.paid)} of {peso(r.total)}
                       </p>
-                    </td>
-                    <td className="px-3 py-3">
-                      {r.late > 0 ? (
-                        <p className="font-medium text-cherry tabular-nums">{peso(r.late)} late</p>
-                      ) : r.next ? (
-                        <p className="text-ink tabular-nums">{peso(r.next.amount)}</p>
-                      ) : (
-                        <p className="text-silver">—</p>
-                      )}
-                      {r.next ? (
-                        <p className="mt-0.5 text-[0.75rem] text-grey">
-                          {r.next.label} · {formatDay(r.next.dueOn)}
+                    </div>
+                    {r.late > 0 ? (
+                      <p className="mt-1.5 text-[0.8125rem] font-medium text-cherry tabular-nums">{peso(r.late)} late</p>
+                    ) : r.next ? (
+                      <p className="mt-1.5 text-[0.8125rem] text-grey tabular-nums">
+                        Next: <span className="text-ink">{peso(r.next.amount)}</span> · {r.next.label} · {formatDay(r.next.dueOn)}
+                      </p>
+                    ) : null}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="relative hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[56rem] text-[0.875rem]">
+              <thead>
+                <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
+                  <th className="py-3 pr-3 pl-6 font-normal">Contract</th>
+                  <th className="px-3 py-3 font-normal">Buyer</th>
+                  <th className="px-3 py-3 font-normal">Lot</th>
+                  <th className="px-3 py-3 text-right font-normal">Price</th>
+                  <th className="px-3 py-3 font-normal">Paid</th>
+                  <th className="px-3 py-3 font-normal">Next due</th>
+                  <th className="px-3 py-3 font-normal">Status</th>
+                  <th className="py-3 pr-6 pl-3">
+                    <span className="sr-only">Open</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {shown.map((r) => {
+                  const pct = r.total ? Math.min(100, Math.round((r.paid / r.total) * 100)) : 0;
+                  const expiring =
+                    r.status === "RESERVED" && r.reservationExpiresOn ? describeFollowUp(r.reservationExpiresOn, today) : null;
+                  return (
+                    <tr
+                      key={r.id}
+                      onClick={() => router.push(`/contracts/${r.id}`)}
+                      className="group cursor-pointer transition-colors hover:bg-muted/50"
+                    >
+                      <td className="py-3 pr-3 pl-6">
+                        <Link
+                          href={`/contracts/${r.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="rounded-sm font-medium text-ink tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {r.contractNo}
+                        </Link>
+                        <p className="mt-0.5 text-[0.75rem] text-grey">{formatDay(r.reservedOn)}</p>
+                      </td>
+                      <td className="px-3 py-3">
+                        <p className="text-ink">{r.buyerName}</p>
+                        <p className="mt-0.5 text-[0.75rem] text-grey">{r.agentName ?? "Direct sale"}</p>
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap text-ink tabular-nums">{r.lotCode}</td>
+                      <td className="px-3 py-3 text-right text-ink tabular-nums">{peso(r.price)}</td>
+                      <td className="w-40 px-3 py-3">
+                        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                          <div className="h-full rounded-full bg-ink" style={{ width: `${pct}%` }} />
+                        </div>
+                        <p className="mt-1 text-[0.75rem] text-grey tabular-nums">
+                          {peso(r.paid)} of {peso(r.total)}
                         </p>
-                      ) : null}
-                    </td>
-                    <td className="px-3 py-3">
-                      <ContractStatusBadge status={r.status} />
-                      {expiring ? (
-                        <p className={cn("mt-0.5 text-[0.75rem]", expiring.late ? "text-cherry" : "text-grey")}>
-                          {expiring.late ? "Reservation lapsed" : `Holds until ${formatDay(r.reservationExpiresOn!)}`}
-                        </p>
-                      ) : null}
-                    </td>
-                    <td className="py-3 pr-6 pl-3 text-right">
-                      <ChevronRight className="ml-auto size-4 text-silver transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      </td>
+                      <td className="px-3 py-3">
+                        {r.late > 0 ? (
+                          <p className="font-medium text-cherry tabular-nums">{peso(r.late)} late</p>
+                        ) : r.next ? (
+                          <p className="text-ink tabular-nums">{peso(r.next.amount)}</p>
+                        ) : (
+                          <p className="text-silver">—</p>
+                        )}
+                        {r.next ? (
+                          <p className="mt-0.5 text-[0.75rem] text-grey">
+                            {r.next.label} · {formatDay(r.next.dueOn)}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="px-3 py-3">
+                        <ContractStatusBadge status={r.status} />
+                        {expiring ? (
+                          <p className={cn("mt-0.5 text-[0.75rem]", expiring.late ? "text-cherry" : "text-grey")}>
+                            {expiring.late ? "Reservation lapsed" : `Holds until ${formatDay(r.reservationExpiresOn!)}`}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="py-3 pr-6 pl-3 text-right">
+                        <ChevronRight className="ml-auto size-4 text-silver transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   );

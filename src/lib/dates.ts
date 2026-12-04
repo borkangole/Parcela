@@ -23,13 +23,15 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((utc(to) - utc(from)) / 86_400_000);
 }
 
-/** "Sat, Nov 28" */
+/** "Sat, Nov 28" this year; "Sat, Jan 9, 2027" in any other year, so a long schedule can't be misread. */
 export function formatDay(day: string): string {
   const [y, m, d] = day.split("-").map(Number);
+  const thisYear = Number(todayInManila().slice(0, 4));
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-PH", {
     weekday: "short",
     month: "short",
     day: "numeric",
+    ...(y === thisYear ? {} : { year: "numeric" }),
     timeZone: "UTC",
   });
 }

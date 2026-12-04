@@ -154,7 +154,7 @@ export function CommissionsWorkspace({
           </p>
         ) : (
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[52rem] text-[0.875rem]">
+            <table className="w-full text-[0.875rem] md:min-w-[52rem]">
               <thead>
                 <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
                   {canPay && show === "READY" ? (
@@ -169,9 +169,9 @@ export function CommissionsWorkspace({
                     </th>
                   ) : null}
                   <th className={cn("py-3 pr-3 font-normal", canPay && show === "READY" ? "pl-3" : "pl-6")}>Agent</th>
-                  <th className="px-3 py-3 font-normal">Sale</th>
+                  <th className="hidden px-3 py-3 font-normal md:table-cell">Sale</th>
                   <th className="px-3 py-3 text-right font-normal">Commission</th>
-                  <th className="px-3 py-3 font-normal">Status</th>
+                  <th className="hidden px-3 py-3 font-normal md:table-cell">Status</th>
                   <th className="py-3 pr-6 pl-3 text-right font-normal">
                     <span className="sr-only">Actions</span>
                   </th>
@@ -193,8 +193,18 @@ export function CommissionsWorkspace({
                     ) : null}
                     <td className={cn("py-3 pr-3", canPay && show === "READY" ? "pl-3" : "pl-6")}>
                       <span className={r.status === "CANCELLED" ? "" : "font-medium text-ink"}>{r.agentName}</span>
+                      {/* On a phone the sale and its state sit under the agent */}
+                      <div className="mt-0.5 space-y-1 text-[0.75rem] md:hidden">
+                        <p className="text-grey">
+                          <Link href={`/contracts/${r.contractId}`} className="text-ink underline-offset-4 hover:underline">
+                            {r.buyerName}
+                          </Link>{" "}
+                          · Lot {r.lotCode}
+                        </p>
+                        <Status row={r} />
+                      </div>
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="hidden px-3 py-3 md:table-cell">
                       <Link href={`/contracts/${r.contractId}`} className="text-ink underline-offset-4 hover:underline">
                         {r.buyerName}
                       </Link>
@@ -211,7 +221,7 @@ export function CommissionsWorkspace({
                         {r.ownRate ? " · own rate" : ""}
                       </p>
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="hidden px-3 py-3 md:table-cell">
                       <Status row={r} />
                     </td>
                     <td className="py-3 pr-6 pl-3 text-right">

@@ -134,24 +134,28 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
             <p className="text-[0.8125rem] text-grey">Verified payments fill this in, oldest first.</p>
           </div>
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[34rem] text-[0.875rem]">
+            <table className="w-full text-[0.875rem] sm:min-w-[34rem]">
               <thead>
                 <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
-                  <th className="py-3 pr-3 pl-6 font-normal">#</th>
-                  <th className="px-3 py-3 font-normal">For</th>
-                  <th className="px-3 py-3 font-normal">Due</th>
-                  <th className="px-3 py-3 text-right font-normal">Amount</th>
-                  <th className="py-3 pr-6 pl-3 font-normal">Status</th>
+                  <th className="hidden py-3 pr-3 pl-6 font-normal sm:table-cell">#</th>
+                  <th className="py-3 pr-2 pl-4 font-normal sm:px-3">For</th>
+                  <th className="hidden px-3 py-3 font-normal sm:table-cell">Due</th>
+                  <th className="px-2 py-3 text-right font-normal sm:px-3">Amount</th>
+                  <th className="py-3 pr-4 pl-2 font-normal sm:pr-6 sm:pl-3">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
                 {c.schedule.map((l) => (
                   <tr key={l.number} className={cn(l.state === "PAID" && "text-grey")}>
-                    <td className="py-2.5 pr-3 pl-6 text-grey tabular-nums">{l.number}</td>
-                    <td className="px-3 py-2.5 text-ink">{l.label}</td>
-                    <td className="px-3 py-2.5 text-ink tabular-nums">{formatDay(l.dueOn)}</td>
-                    <td className="px-3 py-2.5 text-right text-ink tabular-nums">{peso(l.amount)}</td>
-                    <td className="py-2.5 pr-6 pl-3">
+                    <td className="hidden py-2.5 pr-3 pl-6 text-grey tabular-nums sm:table-cell">{l.number}</td>
+                    <td className="py-2.5 pr-2 pl-4 whitespace-nowrap text-ink sm:px-3">
+                      {l.label}
+                      {/* On a phone the due date sits under the label */}
+                      <span className="block text-[0.75rem] text-grey tabular-nums sm:hidden">{formatDay(l.dueOn)}</span>
+                    </td>
+                    <td className="hidden px-3 py-2.5 text-ink tabular-nums sm:table-cell">{formatDay(l.dueOn)}</td>
+                    <td className="px-2 py-2.5 text-right text-ink tabular-nums sm:px-3">{peso(l.amount)}</td>
+                    <td className="py-2.5 pr-4 pl-2 sm:pr-6 sm:pl-3">
                       <LineStatus line={l} cancelled={!open} />
                     </td>
                   </tr>
@@ -159,11 +163,12 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
               </tbody>
               <tfoot>
                 <tr className="border-t border-border/80 font-medium">
-                  <td className="py-3 pr-3 pl-6" />
-                  <td className="px-3 py-3 text-ink" colSpan={2}>
+                  <td className="hidden py-3 pr-3 pl-6 sm:table-cell" />
+                  <td className="hidden px-3 py-3 text-ink sm:table-cell" colSpan={2}>
                     Total
                   </td>
-                  <td className="px-3 py-3 text-right text-ink tabular-nums">{peso(total)}</td>
+                  <td className="py-3 pr-2 pl-4 text-ink sm:hidden">Total</td>
+                  <td className="px-2 py-3 text-right text-ink tabular-nums sm:px-3">{peso(total)}</td>
                   <td />
                 </tr>
               </tfoot>

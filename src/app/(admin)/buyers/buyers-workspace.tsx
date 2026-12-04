@@ -65,13 +65,13 @@ export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events
           </p>
         ) : (
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[44rem] text-[0.875rem]">
+            <table className="w-full text-[0.875rem] md:min-w-[44rem]">
               <thead>
                 <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
                   <th className="py-3 pr-3 pl-6 font-normal">Buyer</th>
-                  <th className="px-3 py-3 font-normal">Phone</th>
-                  <th className="px-3 py-3 font-normal">Contracts</th>
-                  <th className="py-3 pr-6 pl-3">
+                  <th className="hidden px-3 py-3 font-normal md:table-cell">Phone</th>
+                  <th className="py-3 pr-6 pl-3 font-normal md:px-3">Contracts</th>
+                  <th className="hidden py-3 pr-6 pl-3 md:table-cell">
                     <span className="sr-only">Open</span>
                   </th>
                 </tr>
@@ -95,19 +95,20 @@ export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events
                         {b.fullName}
                       </button>
                       <p className="mt-0.5 text-[0.75rem] text-grey">{b.email ?? "No email"}</p>
+                      {b.phone ? <p className="text-[0.75rem] text-grey tabular-nums md:hidden">{b.phone}</p> : null}
                     </td>
-                    <td className="px-3 py-3 text-ink tabular-nums">{b.phone ?? <span className="text-silver">—</span>}</td>
-                    <td className="px-3 py-3">
+                    <td className="hidden px-3 py-3 text-ink tabular-nums md:table-cell">{b.phone ?? <span className="text-silver">—</span>}</td>
+                    <td className="py-3 pr-6 pl-3 md:px-3">
                       <ul className="space-y-1">
                         {b.contracts.map((c) => (
-                          <li key={c.id} className="flex items-center gap-3">
-                            <span className="w-16 text-ink tabular-nums">{c.lotCode}</span>
+                          <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                            <span className="min-w-16 whitespace-nowrap text-ink tabular-nums">{c.lotCode}</span>
                             <ContractStatusBadge status={c.status} />
                           </li>
                         ))}
                       </ul>
                     </td>
-                    <td className="py-3 pr-6 pl-3 text-right">
+                    <td className="hidden py-3 pr-6 pl-3 text-right md:table-cell">
                       <ChevronRight className="ml-auto size-4 text-silver transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
                     </td>
                   </tr>

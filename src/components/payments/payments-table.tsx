@@ -44,6 +44,38 @@ export function PaymentsTable({
     });
   }
 
+  // Print, verify and void, the same on a wide screen and on a phone.
+  function actions(p: PaymentRow) {
+    return (
+      <>
+        <div className="flex justify-end gap-2">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            nativeButton={false}
+            title="Print receipt"
+            render={<Link href={`/payments/${p.id}/receipt`} aria-label={`Print receipt ${p.receiptNo}`} />}
+          >
+            <Printer />
+          </Button>
+          {p.status === "PENDING" && canVerify ? (
+            <Button size="sm" onClick={() => verify(p)} disabled={pending}>
+              {busy === p.id ? "Verifying…" : "Verify"}
+            </Button>
+          ) : null}
+          {p.status !== "VOID" && canVoid ? (
+            <Button size="sm" variant="ghost" onClick={() => setVoiding(p)} disabled={pending}>
+              Void
+            </Button>
+          ) : null}
+        </div>
+        {p.status === "PENDING" && p.recordedById === meId && canVerify ? (
+          <p className="mt-1 text-right text-[0.6875rem] text-grey">You recorded this one</p>
+        ) : null}
+      </>
+    );
+  }
+
   return (
     <>
       {result ? (
@@ -51,7 +83,43 @@ export function PaymentsTable({
           {result.ok ? result.message : result.error}
         </p>
       ) : null}
-      <div className="relative overflow-x-auto">
+      <ul className="divide-y divide-border/60 md:hidden">
+        {payments.map((p) => {
+          const voided = p.status === "VOID";
+          return (
+            <li key={p.id} className={cn("px-6 py-4 text-[0.875rem]", voided && "text-grey")}>
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="text-[0.8125rem] tabular-nums">
+                  {formatDay(p.paidOn)} · <span className={cn("font-mono", voided && "line-through")}>{p.receiptNo}</span>
+                </p>
+                <p className={cn("font-medium tabular-nums", voided ? "line-through" : "text-ink")}>{peso(p.amount)}</p>
+              </div>
+              {showContract ? (
+                <p className="mt-1">
+                  <Link href={`/contracts/${p.contractId}`} className="text-ink underline-offset-4 hover:underline">
+                    {p.buyerName}
+                  </Link>
+                  <span className="text-[0.75rem] text-grey">
+                    {" "}
+                    · Lot {p.lotCode} · {p.contractNo}
+                  </span>
+                </p>
+              ) : null}
+              <p className="mt-0.5 text-[0.75rem] text-grey">
+                {PAYMENT_METHOD_LABEL[p.method]}
+                {p.referenceNo ? <span className="font-mono"> · {p.referenceNo}</span> : null}
+              </p>
+              <div className="mt-3 flex items-start justify-between gap-4 text-[0.8125rem]">
+                <Status payment={p} />
+                <div className="shrink-0">
+                  {actions(p)}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="relative hidden overflow-x-auto md:block">
         <table className="w-full min-w-[52rem] text-[0.875rem]">
           <thead>
             <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
@@ -94,30 +162,7 @@ export function PaymentsTable({
                   <Status payment={p} />
                 </td>
                 <td className="py-3 pr-6 pl-3">
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      nativeButton={false}
-                      title="Print receipt"
-                      render={<Link href={`/payments/${p.id}/receipt`} aria-label={`Print receipt ${p.receiptNo}`} />}
-                    >
-                      <Printer />
-                    </Button>
-                    {p.status === "PENDING" && canVerify ? (
-                      <Button size="sm" onClick={() => verify(p)} disabled={pending}>
-                        {busy === p.id ? "Verifying…" : "Verify"}
-                      </Button>
-                    ) : null}
-                    {p.status !== "VOID" && canVoid ? (
-                      <Button size="sm" variant="ghost" onClick={() => setVoiding(p)} disabled={pending}>
-                        Void
-                      </Button>
-                    ) : null}
-                  </div>
-                  {p.status === "PENDING" && p.recordedById === meId && canVerify ? (
-                    <p className="mt-1 text-right text-[0.6875rem] text-grey">You recorded this one</p>
-                  ) : null}
+                  {actions(p)}
                 </td>
               </tr>
             ))}

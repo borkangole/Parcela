@@ -77,7 +77,16 @@ const yAxisProps = {
   tickLine: false,
   width: 56,
 } as const;
-const xAxisProps = { dataKey: "month", tickFormatter: monthTick, tick: AXIS_TEXT, axisLine: false, tickLine: false, interval: 0 } as const;
+// On a phone the twelve labels don't fit: Recharts drops the ones that would touch.
+const xAxisProps = {
+  dataKey: "month",
+  tickFormatter: monthTick,
+  tick: AXIS_TEXT,
+  axisLine: false,
+  tickLine: false,
+  interval: "preserveStartEnd",
+  minTickGap: 6,
+} as const;
 
 /** Bar chart: value of contracts signed per month. */
 export function SalesBarChart({ data }: { data: MonthPoint[] }) {

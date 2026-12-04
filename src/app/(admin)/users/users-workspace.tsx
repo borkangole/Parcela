@@ -79,14 +79,14 @@ export function UsersWorkspace({ users, events, meId }: { users: UserRow[]; even
           </p>
         ) : (
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[42rem] text-[0.875rem]">
+            <table className="w-full text-[0.875rem] md:min-w-[42rem]">
               <thead>
                 <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
                   <th className="py-3 pr-3 pl-6 font-normal">Name</th>
                   <th className="px-3 py-3 font-normal">Role</th>
-                  <th className="px-3 py-3 font-normal">Status</th>
-                  <th className="px-3 py-3 font-normal">Last signed in</th>
-                  <th className="py-3 pr-6 pl-3">
+                  <th className="py-3 pr-6 pl-3 font-normal md:px-3">Status</th>
+                  <th className="hidden px-3 py-3 font-normal md:table-cell">Last signed in</th>
+                  <th className="hidden py-3 pr-6 pl-3 md:table-cell">
                     <span className="sr-only">Open</span>
                   </th>
                 </tr>
@@ -113,13 +113,13 @@ export function UsersWorkspace({ users, events, meId }: { users: UserRow[]; even
                       <p className="mt-0.5 truncate text-[0.75rem] text-grey">{u.email}</p>
                     </td>
                     <td className="px-3 py-3 text-ink">{u.role === "admin" ? "Admin" : "Agent"}</td>
-                    <td className="px-3 py-3">
+                    <td className="py-3 pr-6 pl-3 md:px-3">
                       <AccountBadge banned={u.banned} />
                     </td>
-                    <td className="px-3 py-3 text-grey tabular-nums">
+                    <td className="hidden px-3 py-3 text-grey tabular-nums md:table-cell">
                       {u.lastActive ? formatDateTime(new Date(u.lastActive)) : "Never"}
                     </td>
-                    <td className="py-3 pr-6 pl-3 text-right">
+                    <td className="hidden py-3 pr-6 pl-3 text-right md:table-cell">
                       <ChevronRight className="ml-auto size-4 text-silver transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
                     </td>
                   </tr>

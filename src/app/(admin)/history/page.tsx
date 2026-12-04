@@ -8,7 +8,7 @@ import { Suspense } from "react";
 import { PageTitle } from "@/components/app/page-header";
 import { PeopleSkeleton } from "@/components/people/people-skeleton";
 import { describeAuditEvent } from "@/lib/audit-text";
-import { addDays, dateToDay, formatDay, formatDayWithYear, todayInManila } from "@/lib/dates";
+import { addDays, dateToDay, formatDay, todayInManila } from "@/lib/dates";
 import { TIME_ZONE } from "@/lib/format";
 import { HISTORY_PAGE_SIZE, historyHref, readHistoryFilters } from "@/lib/history";
 import { getHistory, type HistoryRow } from "@/lib/queries/history";
@@ -200,7 +200,7 @@ function byDay(rows: HistoryRow[]): [string, HistoryRow[]][] {
 function dayLabel(day: string, today: string): string {
   if (day === today) return `Today · ${formatDay(day)}`;
   if (day === addDays(today, -1)) return `Yesterday · ${formatDay(day)}`;
-  return day.slice(0, 4) === today.slice(0, 4) ? formatDay(day) : formatDayWithYear(day);
+  return formatDay(day);
 }
 
 /** "10:42 AM", in Manila. */

@@ -129,16 +129,16 @@ export function InquiriesWorkspace({
           <Empty show={show} searching={q !== ""} total={inquiries.length} hasAgents={agents.length > 0} />
         ) : (
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[52rem] text-[0.875rem]">
+            <table className="w-full text-[0.875rem] md:min-w-[52rem]">
               <thead>
                 <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
                   <th className="py-3 pr-3 pl-6 font-normal">Client</th>
-                  <th className="px-3 py-3 font-normal">Lot</th>
-                  <th className="px-3 py-3 font-normal">Agent</th>
-                  <th className="px-3 py-3 font-normal">Status</th>
-                  <th className="px-3 py-3 font-normal">Follow up</th>
-                  <th className="px-3 py-3 font-normal">Last update</th>
-                  <th className="py-3 pr-6 pl-3">
+                  <th className="hidden px-3 py-3 font-normal md:table-cell">Lot</th>
+                  <th className="hidden px-3 py-3 font-normal md:table-cell">Agent</th>
+                  <th className="hidden px-3 py-3 font-normal md:table-cell">Status</th>
+                  <th className="py-3 pr-6 pl-3 font-normal md:px-3">Follow up</th>
+                  <th className="hidden px-3 py-3 font-normal md:table-cell">Last update</th>
+                  <th className="hidden py-3 pr-6 pl-3 md:table-cell">
                     <span className="sr-only">Open</span>
                   </th>
                 </tr>
@@ -169,20 +169,28 @@ export function InquiriesWorkspace({
                           </span>
                         ) : null}
                       </p>
+                      {/* On a phone the lot and agent sit under the name */}
+                      <p className="mt-0.5 text-[0.75rem] text-grey md:hidden">
+                        {r.lotCode ? `Lot ${r.lotCode} · ` : ""}
+                        {r.agentName}
+                      </p>
                     </td>
-                    <td className="px-3 py-3 text-ink tabular-nums">{r.lotCode ?? <span className="text-silver">—</span>}</td>
-                    <td className="px-3 py-3 text-ink">{r.agentName}</td>
-                    <td className="px-3 py-3">
+                    <td className="hidden px-3 py-3 whitespace-nowrap text-ink tabular-nums">{r.lotCode ?? <span className="text-silver">—</span>}</td>
+                    <td className="hidden px-3 py-3 text-ink md:table-cell">{r.agentName}</td>
+                    <td className="hidden px-3 py-3 md:table-cell">
                       <InquiryStatusBadge status={r.status} />
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="py-3 pr-6 pl-3 md:px-3">
                       <FollowUp inquiry={r} today={today} />
+                      <div className="mt-1 md:hidden">
+                        <InquiryStatusBadge status={r.status} />
+                      </div>
                     </td>
-                    <td className="max-w-[16rem] px-3 py-3">
+                    <td className="hidden max-w-[16rem] px-3 py-3 md:table-cell">
                       <p className="truncate text-ink">{r.notes ?? <span className="text-silver">—</span>}</p>
                       <p className="mt-0.5 text-[0.75rem] text-grey">{formatDateTime(new Date(r.updatedAt))}</p>
                     </td>
-                    <td className="py-3 pr-6 pl-3 text-right">
+                    <td className="hidden py-3 pr-6 pl-3 text-right md:table-cell">
                       <ChevronRight className="ml-auto size-4 text-silver transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
                     </td>
                   </tr>

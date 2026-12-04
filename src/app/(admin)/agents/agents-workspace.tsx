@@ -70,16 +70,16 @@ export function AgentsWorkspace({ agents, events }: { agents: AgentRow[]; events
           <Empty show={show} searching={q !== ""} total={agents.length} onAdd={() => setOpen("new")} />
         ) : (
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[46rem] text-[0.875rem]">
+            <table className="w-full text-[0.875rem] md:min-w-[46rem]">
               <thead>
                 <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
                   <th className="py-3 pr-3 pl-6 font-normal">Agent</th>
-                  <th className="px-3 py-3 font-normal">Phone</th>
-                  <th className="px-3 py-3 text-right font-normal">Commission</th>
-                  <th className="px-3 py-3 text-right font-normal">Inquiries</th>
+                  <th className="hidden px-3 py-3 font-normal md:table-cell">Phone</th>
+                  <th className="hidden px-3 py-3 text-right font-normal md:table-cell">Commission</th>
+                  <th className="hidden px-3 py-3 text-right font-normal md:table-cell">Inquiries</th>
                   <th className="px-3 py-3 text-right font-normal">Sales</th>
-                  <th className="px-3 py-3 font-normal">Login</th>
-                  <th className="py-3 pr-6 pl-3">
+                  <th className="py-3 pr-6 pl-3 font-normal md:px-3">Login</th>
+                  <th className="hidden py-3 pr-6 pl-3 md:table-cell">
                     <span className="sr-only">Open</span>
                   </th>
                 </tr>
@@ -103,24 +103,25 @@ export function AgentsWorkspace({ agents, events }: { agents: AgentRow[]; events
                         {a.fullName}
                       </button>
                       <p className="mt-0.5 truncate text-[0.75rem] text-grey">{a.email ?? "No email"}</p>
+                      {a.phone ? <p className="text-[0.75rem] text-grey tabular-nums md:hidden">{a.phone}</p> : null}
                     </td>
-                    <td className="px-3 py-3 text-ink tabular-nums">{a.phone ?? <span className="text-silver">—</span>}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">
+                    <td className="hidden px-3 py-3 text-ink tabular-nums md:table-cell">{a.phone ?? <span className="text-silver">—</span>}</td>
+                    <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell">
                       {a.commissionRate ? (
                         <span className="text-ink">{Number(a.commissionRate)}%</span>
                       ) : (
                         <span className="text-grey">Default</span>
                       )}
                     </td>
-                    <td className="px-3 py-3 text-right text-ink tabular-nums">{a.inquiries}</td>
+                    <td className="hidden px-3 py-3 text-right text-ink tabular-nums md:table-cell">{a.inquiries}</td>
                     <td className="px-3 py-3 text-right text-ink tabular-nums">{a.sales}</td>
-                    <td className="px-3 py-3">
+                    <td className="py-3 pr-6 pl-3 md:px-3">
                       <LoginBadge agent={a} />
                       {a.lastActive ? (
                         <p className="mt-0.5 text-[0.75rem] text-grey">Last in {formatDateTime(new Date(a.lastActive))}</p>
                       ) : null}
                     </td>
-                    <td className="py-3 pr-6 pl-3 text-right">
+                    <td className="hidden py-3 pr-6 pl-3 text-right md:table-cell">
                       <ChevronRight className="ml-auto size-4 text-silver transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
                     </td>
                   </tr>
