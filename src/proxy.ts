@@ -9,7 +9,8 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 
-const PUBLIC_PATHS = ["/login"];
+// The home-screen manifest is fetched without a login, before anyone signs in.
+const PUBLIC_PATHS = ["/login", "/manifest.webmanifest"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

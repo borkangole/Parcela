@@ -1,6 +1,6 @@
 // One contract: the money at a glance, the full payment schedule, the people, the terms,
 // and what can be done next (extend a reservation, change the tax split, cancel).
-import { ArrowUpRight, Check, FileText } from "lucide-react";
+import { ArrowUpRight, Check, FileText, MessageSquare, Phone } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,6 +23,7 @@ import { requirePermission } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { CancelContract, ExtendReservation, TaxSplit } from "./contract-actions";
 import { ContractPayments } from "./contract-payments";
+import { ScheduleFold } from "./schedule-fold";
 
 export const metadata: Metadata = { title: "Contract | Parcela" };
 
@@ -55,8 +56,23 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
   const open = c.status !== "CANCELLED";
   const holds = c.reservationExpiresOn ? describeFollowUp(c.reservationExpiresOn, c.today) : null;
 
+  // On a phone the schedule folds to what matters now: everything late, due or part-paid,
+  // and the next three. Paid lines fold into one summary row.
+  const unpaid = c.schedule.filter((l) => l.state !== "PAID");
+  const keep = new Set([
+    ...unpaid.filter((l) => l.state !== "UPCOMING").map((l) => l.number),
+    ...unpaid
+      .filter((l) => l.state === "UPCOMING")
+      .slice(0, 3)
+      .map((l) => l.number),
+  ]);
+  const paidLines = c.schedule.filter((l) => l.state === "PAID");
+  const folded = c.schedule.length - keep.size;
+  const phone = c.buyer.phone ? c.buyer.phone.replace(/[^\d+]/g, "") : null;
+
+  // On a phone: the folded schedule, then payments (with Record payment), then the details.
   return (
-    <div className="dash-enter space-y-6">
+    <div className="dash-enter flex flex-col gap-6">
       {/* Title, and the buyer's statement */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -126,62 +142,106 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
         />
       </section>
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      {/* Phone only: reach the buyer in one tap */}
+      {phone ? (
+        <div className="-mt-2 grid grid-cols-2 gap-2 md:hidden">
+          <a
+            href={`tel:${phone}`}
+            className="flex h-11 items-center justify-center gap-2 rounded-md border border-border/80 bg-card text-[0.875rem] font-medium text-ink active:bg-muted"
+          >
+            <Phone className="size-4" aria-hidden />
+            Call {c.buyer.fullName.split(" ")[0]}
+          </a>
+          <a
+            href={`sms:${phone}`}
+            className="flex h-11 items-center justify-center gap-2 rounded-md border border-border/80 bg-card text-[0.875rem] font-medium text-ink active:bg-muted"
+          >
+            <MessageSquare className="size-4" aria-hidden />
+            Text
+          </a>
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 items-start gap-6 max-md:contents xl:grid-cols-[minmax(0,1fr)_22rem]">
         {/* Schedule */}
-        <section className="min-w-0 rounded-lg border border-border/80 bg-card">
+        <section className="min-w-0 rounded-lg border border-border/80 bg-card max-md:order-1">
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/80 px-6 py-5">
             <h2 className="text-[0.875rem] font-semibold text-ink">Payment schedule</h2>
             <p className="text-[0.8125rem] text-grey">Verified payments fill this in, oldest first.</p>
           </div>
-          <div className="relative overflow-x-auto">
-            <table className="w-full text-[0.875rem] sm:min-w-[34rem]">
-              <thead>
-                <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
-                  <th className="hidden py-3 pr-3 pl-6 font-normal sm:table-cell">#</th>
-                  <th className="py-3 pr-2 pl-4 font-normal sm:px-3">For</th>
-                  <th className="hidden px-3 py-3 font-normal sm:table-cell">Due</th>
-                  <th className="px-2 py-3 text-right font-normal sm:px-3">Amount</th>
-                  <th className="py-3 pr-4 pl-2 font-normal sm:pr-6 sm:pl-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {c.schedule.map((l) => (
-                  <tr key={l.number} className={cn(l.state === "PAID" && "text-grey")}>
-                    <td className="hidden py-2.5 pr-3 pl-6 text-grey tabular-nums sm:table-cell">{l.number}</td>
-                    <td className="py-2.5 pr-2 pl-4 whitespace-nowrap text-ink sm:px-3">
-                      {l.label}
-                      {/* On a phone the due date sits under the label */}
-                      <span className="block text-[0.75rem] text-grey tabular-nums sm:hidden">{formatDay(l.dueOn)}</span>
-                    </td>
-                    <td className="hidden px-3 py-2.5 text-ink tabular-nums sm:table-cell">{formatDay(l.dueOn)}</td>
-                    <td className="px-2 py-2.5 text-right text-ink tabular-nums sm:px-3">{peso(l.amount)}</td>
-                    <td className="py-2.5 pr-4 pl-2 sm:pr-6 sm:pl-3">
-                      <LineStatus line={l} cancelled={!open} />
-                    </td>
+          <ScheduleFold folded={folded} total={c.schedule.length}>
+            <div className="relative overflow-x-auto">
+              <table className="w-full text-[0.875rem] sm:min-w-[34rem]">
+                <thead>
+                  <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
+                    <th className="hidden py-3 pr-3 pl-6 font-normal sm:table-cell">#</th>
+                    <th className="py-3 pr-2 pl-4 font-normal sm:px-3">For</th>
+                    <th className="hidden px-3 py-3 font-normal sm:table-cell">Due</th>
+                    <th className="px-2 py-3 text-right font-normal sm:px-3">Amount</th>
+                    <th className="py-3 pr-4 pl-2 font-normal sm:pr-6 sm:pl-3">Status</th>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-border/80 font-medium">
-                  <td className="hidden py-3 pr-3 pl-6 sm:table-cell" />
-                  <td className="hidden px-3 py-3 text-ink sm:table-cell" colSpan={2}>
-                    Total
-                  </td>
-                  <td className="py-3 pr-2 pl-4 text-ink sm:hidden">Total</td>
-                  <td className="px-2 py-3 text-right text-ink tabular-nums sm:px-3">{peso(total)}</td>
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {paidLines.length && folded ? (
+                    <tr className="text-grey group-data-[open=true]/fold:hidden sm:hidden">
+                      <td className="py-2.5 pr-2 pl-4" colSpan={3}>
+                        <span className="inline-flex items-center gap-1">
+                          <Check className="size-3.5" /> {paidLines.length} paid ·{" "}
+                          {peso(paidLines.reduce((n, l) => n + l.amount, 0))}
+                        </span>
+                      </td>
+                    </tr>
+                  ) : null}
+                  {c.schedule.map((l) => (
+                    <tr
+                      key={l.number}
+                      className={cn(l.state === "PAID" && "text-grey", !keep.has(l.number) && "max-sm:group-data-[open=false]/fold:hidden")}
+                    >
+                      <td className="hidden py-2.5 pr-3 pl-6 text-grey tabular-nums sm:table-cell">{l.number}</td>
+                      <td className="py-2.5 pr-2 pl-4 whitespace-nowrap text-ink sm:px-3">
+                        {l.label}
+                        {/* On a phone the due date sits under the label */}
+                        <span className="block text-[0.75rem] text-grey tabular-nums sm:hidden">{formatDay(l.dueOn)}</span>
+                      </td>
+                      <td className="hidden px-3 py-2.5 text-ink tabular-nums sm:table-cell">{formatDay(l.dueOn)}</td>
+                      <td className="px-2 py-2.5 text-right text-ink tabular-nums sm:px-3">{peso(l.amount)}</td>
+                      <td className="py-2.5 pr-4 pl-2 sm:pr-6 sm:pl-3">
+                        <LineStatus line={l} cancelled={!open} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-border/80 font-medium">
+                    <td className="hidden py-3 pr-3 pl-6 sm:table-cell" />
+                    <td className="hidden px-3 py-3 text-ink sm:table-cell" colSpan={2}>
+                      Total
+                    </td>
+                    <td className="py-3 pr-2 pl-4 text-ink sm:hidden">Total</td>
+                    <td className="px-2 py-3 text-right text-ink tabular-nums sm:px-3">{peso(total)}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </ScheduleFold>
         </section>
 
         {/* Side: people, terms, actions */}
-        <div className="space-y-6">
+        <div className="space-y-6 max-md:order-3">
           <Card title="Buyer" link={{ href: "/buyers", label: "Buyers" }}>
             <p className="font-medium text-ink">{c.buyer.fullName}</p>
             <dl className="mt-2 space-y-1 text-[0.8125rem]">
-              {c.buyer.phone ? <Pair k="Phone" v={c.buyer.phone} /> : null}
+              {c.buyer.phone && phone ? (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-grey">Phone</dt>
+                  <dd className="text-right tabular-nums">
+                    <a href={`tel:${phone}`} className="text-ink underline-offset-4 hover:underline">
+                      {c.buyer.phone}
+                    </a>
+                  </dd>
+                </div>
+              ) : null}
               {c.buyer.email ? <Pair k="Email" v={c.buyer.email} /> : null}
               {c.buyer.address ? <Pair k="Address" v={c.buyer.address} /> : null}
             </dl>
@@ -235,27 +295,29 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
         </div>
       </div>
 
-      <ContractPayments
-        contract={{
-          id: c.id,
-          contractNo: c.contractNo,
-          lotCode: c.lot.code,
-          buyerName: c.buyer.fullName,
-          paid: c.paid,
-          pending: c.pending,
-          lines: c.schedule,
-        }}
-        payments={c.payments}
-        open={c.status === "RESERVED" || c.status === "ACTIVE"}
-        today={c.today}
-        suggestedReceipt={suggestedReceipt}
-        meId={user.id}
-        canRecord={can(user.role, { payment: ["record"] })}
-        canVerify={can(user.role, { payment: ["verify"] })}
-        canVoid={can(user.role, { payment: ["void"] })}
-      />
+      <div className="max-md:order-2">
+        <ContractPayments
+          contract={{
+            id: c.id,
+            contractNo: c.contractNo,
+            lotCode: c.lot.code,
+            buyerName: c.buyer.fullName,
+            paid: c.paid,
+            pending: c.pending,
+            lines: c.schedule,
+          }}
+          payments={c.payments}
+          open={c.status === "RESERVED" || c.status === "ACTIVE"}
+          today={c.today}
+          suggestedReceipt={suggestedReceipt}
+          meId={user.id}
+          canRecord={can(user.role, { payment: ["record"] })}
+          canVerify={can(user.role, { payment: ["verify"] })}
+          canVoid={can(user.role, { payment: ["void"] })}
+        />
+      </div>
 
-      <section className="rounded-lg border border-border/80 bg-card">
+      <section className="rounded-lg border border-border/80 bg-card max-md:order-4">
         <History events={events} describe={describeContractEvent} />
       </section>
     </div>

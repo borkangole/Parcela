@@ -172,17 +172,17 @@ export function LotsWorkspace({
           </div>
         ) : (
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[52rem] text-[0.875rem]">
+            <table className="w-full text-[0.875rem] md:min-w-[52rem]">
               <thead>
                 <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
                   <th className="py-3 pr-3 pl-6 font-normal">Lot</th>
-                  {sites.length > 1 ? <th className="px-3 py-3 font-normal">Subdivision</th> : null}
-                  <th className="px-3 py-3 font-normal">Block</th>
-                  <th className="px-3 py-3 text-right font-normal">Area</th>
-                  <th className="px-3 py-3 text-right font-normal">Per sq.m.</th>
-                  <th className="px-3 py-3 text-right font-normal">Price</th>
-                  <th className="px-3 py-3 font-normal">Status</th>
-                  <th className="py-3 pr-6 pl-3">
+                  {sites.length > 1 ? <th className="hidden px-3 py-3 font-normal md:table-cell">Subdivision</th> : null}
+                  <th className="hidden px-3 py-3 font-normal md:table-cell">Block</th>
+                  <th className="hidden px-3 py-3 text-right font-normal md:table-cell">Area</th>
+                  <th className="hidden px-3 py-3 text-right font-normal md:table-cell">Per sq.m.</th>
+                  <th className="py-3 pr-6 pl-3 text-right font-normal md:px-3">Price</th>
+                  <th className="hidden px-3 py-3 font-normal md:table-cell">Status</th>
+                  <th className="hidden py-3 pr-6 pl-3 md:table-cell">
                     <span className="sr-only">Open</span>
                   </th>
                 </tr>
@@ -208,26 +208,35 @@ export function LotsWorkspace({
                       >
                         {l.code}
                       </button>
-                      {l.notes ? <p className="mt-0.5 max-w-[22rem] truncate text-[0.75rem] text-grey">{l.notes}</p> : null}
+                      {/* On a phone the size and place sit under the code */}
+                      <p className="mt-0.5 text-[0.75rem] text-grey tabular-nums md:hidden">
+                        {formatNumber(l.area)} sq.m. · Block {l.block}
+                        {sites.length > 1 ? ` · ${l.siteName}` : ""}
+                      </p>
+                      {l.notes ? <p className="mt-0.5 max-w-[11rem] truncate text-[0.75rem] text-grey md:max-w-[22rem]">{l.notes}</p> : null}
                     </td>
-                    {sites.length > 1 ? <td className="px-3 py-3 whitespace-nowrap text-grey">{l.siteName}</td> : null}
-                    <td className="px-3 py-3 text-grey">{l.block}</td>
-                    <td className="px-3 py-3 text-right text-ink tabular-nums">
+                    {sites.length > 1 ? <td className="hidden px-3 py-3 whitespace-nowrap text-grey md:table-cell">{l.siteName}</td> : null}
+                    <td className="hidden px-3 py-3 text-grey md:table-cell">{l.block}</td>
+                    <td className="hidden px-3 py-3 text-right text-ink tabular-nums md:table-cell">
                       {formatNumber(l.area)} <span className="text-grey">sq.m.</span>
                     </td>
-                    <td className="px-3 py-3 text-right text-ink tabular-nums">
+                    <td className="hidden px-3 py-3 text-right text-ink tabular-nums md:table-cell">
                       {l.pricePerSqm ? formatPrice(l.pricePerSqm) : <span className="text-silver">—</span>}
                     </td>
-                    <td className="px-3 py-3 text-right font-medium text-ink tabular-nums">
+                    <td className="py-3 pr-6 pl-3 text-right font-medium text-ink tabular-nums md:px-3">
                       {l.totalPrice ? formatPrice(l.totalPrice) : <span className="font-normal text-silver">—</span>}
+                      <span className="mt-0.5 flex items-center justify-end gap-1.5 text-[0.75rem] font-normal text-grey md:hidden">
+                        <StatusSwatch status={l.status} />
+                        {STATUS_LABEL[l.status]}
+                      </span>
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="hidden px-3 py-3 md:table-cell">
                       <span className="flex items-center gap-2 text-ink">
                         <StatusSwatch status={l.status} />
                         {STATUS_LABEL[l.status]}
                       </span>
                     </td>
-                    <td className="py-3 pr-6 pl-3 text-right">
+                    <td className="hidden py-3 pr-6 pl-3 text-right md:table-cell">
                       <ChevronRight className="ml-auto size-4 text-silver transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
                     </td>
                   </tr>

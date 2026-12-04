@@ -323,6 +323,23 @@ export async function getPayments(filter: { contractId?: string; projectIds?: st
   }));
 }
 
+/** Payments recorded but not yet verified or voided: how many, and how much in centavos. */
+export async function getWaitingPayments(projectIds?: string[]): Promise<{ count: number; amount: number }> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int`, total: sql<string>`coalesce(sum(${payments.amount}), 0)` })
+    .from(payments)
+    .innerJoin(contracts, eq(contracts.id, payments.contractId))
+    .innerJoin(lots, eq(lots.id, contracts.lotId))
+    .where(
+      and(
+        isNull(payments.verifiedAt),
+        isNull(payments.voidedAt),
+        projectIds ? inArray(lots.projectId, projectIds) : undefined,
+      ),
+    );
+  return { count: row?.n ?? 0, amount: cents(row?.total ?? 0) };
+}
+
 /** Which contract a payment belongs to, or null when there's no such payment. */
 export async function getPaymentContractId(paymentId: string): Promise<string | null> {
   const [row] = await db.select({ contractId: payments.contractId }).from(payments).where(eq(payments.id, paymentId));

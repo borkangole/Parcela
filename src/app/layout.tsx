@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import "./globals.css";
@@ -8,7 +8,12 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = {
   title: "Parcela | AAAC",
   description: "Real estate management system for AAAC Corporation",
+  // Opened from the home screen it runs like an app, without the browser bars.
+  appleWebApp: { capable: true, title: "Parcela", statusBarStyle: "default" },
 };
+
+// The phone's browser bar takes the colour of the top bar.
+export const viewport: Viewport = { themeColor: "#ffffff" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

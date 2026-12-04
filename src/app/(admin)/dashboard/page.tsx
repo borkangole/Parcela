@@ -13,7 +13,7 @@ import { formatLongDate, formatNumber, formatPeso, formatShortDate } from "@/lib
 import { type LotStatus } from "@/components/lots/lot-status";
 import { formatDay, todayInManila } from "@/lib/dates";
 import { getShownProjectIds, getShownProjects } from "@/lib/project";
-import { getUpcomingDue } from "@/lib/queries/contracts";
+import { getUpcomingDue, getWaitingPayments } from "@/lib/queries/contracts";
 import {
   getFollowUpsDue,
   getLapsedReservations,
@@ -51,12 +51,13 @@ async function Dashboard() {
       </Panel>
     );
   }
-  const [ledger, due, trend, followUps, lapsed] = await Promise.all([
+  const [ledger, due, trend, followUps, lapsed, waiting] = await Promise.all([
     getLedger(ids),
     getUpcomingDue(ids, 7),
     getMonthlyTrend(ids),
     getFollowUpsDue(today),
     getLapsedReservations(today, ids),
+    getWaitingPayments(ids),
   ]);
 
   const counts: Record<LotStatus, number> = { AVAILABLE: 0, RESERVED: 0, SOLD: 0, UNAVAILABLE: 0 };
@@ -71,15 +72,16 @@ async function Dashboard() {
   const collectedShare = ledger.contractSales ? Math.round((ledger.collected / ledger.contractSales) * 100) : 0;
   const several = inventories.length > 1;
 
+  // On a phone what needs doing comes right after the money; charts and the map come last.
   return (
-    <div className="dash-enter space-y-6">
+    <div className="dash-enter flex flex-col gap-6">
       <PageTitle eyebrow="Dashboard" title={several ? "All subdivisions" : inventories[0].project.name}>
         {formatLongDate(new Date())} · {total} saleable lots
         {several ? ` in ${inventories.length} subdivisions: ${inventories.map((i) => i.project.name).join(" and ")}` : ""}
       </PageTitle>
 
-      {/* Row 1: the money ledger */}
-      <section aria-label="Money" className="grid grid-cols-1 overflow-hidden rounded-lg border border-border/80 bg-card sm:grid-cols-2 lg:grid-cols-4">
+      {/* Row 1: the money ledger (pulled up so the title's margin and the gap don't add up) */}
+      <section aria-label="Money" className="-mt-6 grid grid-cols-2 overflow-hidden rounded-lg border border-border/80 bg-card lg:grid-cols-4">
         <Figure label="Contract sales" value={formatPeso(ledger.contractSales)}>
           {ledger.contracts === 0 ? "No contracts yet" : `${ledger.contracts} active ${ledger.contracts === 1 ? "contract" : "contracts"}`}
         </Figure>
@@ -97,7 +99,7 @@ async function Dashboard() {
       </section>
 
       {/* Row 2: sales and collections over the year */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 max-lg:order-2 lg:grid-cols-2">
         <Panel
           title="Sales per month"
           aside={<span className="text-[0.8125rem] text-grey tabular-nums">{formatPeso(salesYear)} in 12 months</span>}
@@ -113,11 +115,13 @@ async function Dashboard() {
       </div>
 
       {/* Row 3: every subdivision on one map */}
-      <AllSitesMapPanel sites={sites} />
+      <div className="max-lg:order-3">
+        <AllSitesMapPanel sites={sites} />
+      </div>
 
       {/* Row 4: the lots, what's due, and what needs doing */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Panel title="Inventory">
+      <div className="grid grid-cols-1 gap-6 max-lg:order-1 lg:grid-cols-3">
+        <Panel title="Inventory" className="max-lg:order-3">
           <p className="text-[2.75rem] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">
             {sold}
             <span className="text-[1.25rem] font-medium tracking-normal text-grey"> / {total} sold</span>
@@ -158,7 +162,7 @@ async function Dashboard() {
           ) : null}
         </Panel>
 
-        <Panel title="Due in the next 7 days" aside={<PanelLink href="/payments">Payments</PanelLink>}>
+        <Panel title="Due in the next 7 days" aside={<PanelLink href="/payments">Payments</PanelLink>} className="max-lg:order-2">
           {due.length === 0 ? (
             <Empty>Nothing unpaid falls due this week.</Empty>
           ) : (
@@ -183,11 +187,26 @@ async function Dashboard() {
           )}
         </Panel>
 
-        <Panel title="Needs attention" aside={<PanelLink href="/lots">Lots</PanelLink>}>
-          {onHold.length === 0 && ledger.pastDueAccounts === 0 && followUps === 0 && lapsed.length === 0 ? (
+        <Panel title="Needs attention" aside={<PanelLink href="/lots">Lots</PanelLink>} className="max-lg:order-1">
+          {onHold.length === 0 && ledger.pastDueAccounts === 0 && followUps === 0 && lapsed.length === 0 && waiting.count === 0 ? (
             <Empty>Nothing needs you right now.</Empty>
           ) : (
             <ul className="divide-y divide-border/70">
+              {waiting.count > 0 && (
+                <li className="flex items-start gap-3 py-3 text-[0.875rem]">
+                  <span className="mt-1.5 size-2 shrink-0 rounded-full bg-ink" aria-hidden />
+                  <div>
+                    <p className="font-medium text-ink">
+                      <Link href="/payments" className="underline-offset-4 hover:underline">
+                        {waiting.count} {waiting.count === 1 ? "payment is" : "payments are"} waiting to be verified
+                      </Link>
+                    </p>
+                    <p className="text-[0.8125rem] text-grey">
+                      {formatPeso(Math.round(waiting.amount / 100))} in all. Each counts toward its balance once it&apos;s checked.
+                    </p>
+                  </div>
+                </li>
+              )}
               {ledger.pastDueAccounts > 0 && (
                 <li className="flex items-start gap-3 py-3 text-[0.875rem]">
                   <span className="mt-1.5 size-2 shrink-0 rounded-full bg-cherry" aria-hidden />
@@ -277,10 +296,20 @@ function StatusBar({ counts, total, className }: { counts: Record<LotStatus, num
   );
 }
 
-function Panel({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
+function Panel({
+  title,
+  aside,
+  className,
+  children,
+}: {
+  title: string;
+  aside?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
   // A column, so a chart can grow to fill a panel that's stretched to match its neighbour.
   return (
-    <section className="flex min-w-0 flex-col rounded-lg border border-border/80 bg-card p-6">
+    <section className={cn("flex min-w-0 flex-col rounded-lg border border-border/80 bg-card p-5 sm:p-6", className)}>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-[0.875rem] font-semibold text-ink">{title}</h2>
         {aside}
@@ -302,12 +331,17 @@ function Figure({
   children: React.ReactNode;
 }) {
   return (
-    <div className="border-border/80 p-6 not-last:border-b sm:nth-[odd]:border-r lg:border-b-0 lg:not-last:border-r">
-      <p className="font-mono text-[0.6875rem] tracking-[0.16em] text-grey uppercase">{label}</p>
-      <p className={cn("mt-3 text-[1.625rem] leading-none font-semibold tracking-[-0.02em] tabular-nums", alert ? "text-cherry" : "text-ink")}>
+    <div className="min-w-0 border-border/80 p-4 max-lg:nth-[-n+2]:border-b max-lg:nth-[odd]:border-r sm:p-6 lg:not-last:border-r">
+      <p className="font-mono text-[0.625rem] tracking-[0.16em] text-grey uppercase sm:text-[0.6875rem]">{label}</p>
+      <p
+        className={cn(
+          "mt-2 text-[1.1875rem] leading-none font-semibold tracking-[-0.02em] tabular-nums sm:mt-3 sm:text-[1.625rem]",
+          alert ? "text-cherry" : "text-ink",
+        )}
+      >
         {value}
       </p>
-      <p className={cn("mt-2 text-[0.8125rem]", alert ? "text-cherry" : "text-grey")}>{children}</p>
+      <p className={cn("mt-2 text-[0.75rem] sm:text-[0.8125rem]", alert ? "text-cherry" : "text-grey")}>{children}</p>
     </div>
   );
 }
