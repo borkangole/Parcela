@@ -131,6 +131,16 @@ async function Statement({ params }: Pick<PageProps<"/contracts/[id]/statement">
               Reserved {formatDayWithYear(c.reservedOn)}
               {c.agent ? ` · Agent: ${c.agent.fullName}` : ""}
             </p>
+            {c.possession && c.status !== "COMPLETED" ? (
+              // The contract's Possession of Property clause, in plain words.
+              <p className="text-grey">
+                {c.possession.reached
+                  ? `${c.possession.percent}% paid${
+                      c.possession.reachedOn ? ` on ${formatDayWithYear(c.possession.reachedOn)}` : ""
+                    }: the lot can be handed over once the site work is done.`
+                  : `The lot is handed over once ${c.possession.percent}% is paid (${peso(c.possession.toGo)} more) and the site work is done.`}
+              </p>
+            ) : null}
           </div>
         </section>
 

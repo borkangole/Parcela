@@ -9,6 +9,8 @@ import {
   allocate,
   type ContractStatus,
   labelLines,
+  type Possession,
+  possession,
   type Standing,
   standing,
   type TaxParty,
@@ -73,6 +75,7 @@ export type ContractRow = {
   late: number; // overdue and unpaid
   lateSince: string | null; // due day of the oldest late amount
   standing: Standing; // payments missed in a row, and whether that's a default
+  possession: Possession | null; // the contract's possession point (e.g. 60% paid), if it has one
   penaltyRate: number; // % a month
   next: { label: string; dueOn: string; amount: number } | null;
   /** Every scheduled amount, with what's covered. */
@@ -97,10 +100,12 @@ export async function getContracts(filter: { projectIds?: string[] } = {}): Prom
       penaltyRate: contracts.penaltyRate,
       reservedAt: contracts.reservedAt,
       reservationExpiresAt: contracts.reservationExpiresAt,
+      siteSlug: projects.slug,
     })
     .from(contracts)
     .innerJoin(buyers, eq(buyers.id, contracts.buyerId))
     .innerJoin(lots, eq(lots.id, contracts.lotId))
+    .innerJoin(projects, eq(projects.id, lots.projectId))
     .leftJoin(agents, eq(agents.id, contracts.agentId))
     .where(filter.projectIds ? inArray(lots.projectId, filter.projectIds) : undefined)
     .orderBy(desc(contracts.reservedAt));
@@ -132,6 +137,7 @@ export async function getContracts(filter: { projectIds?: string[] } = {}): Prom
       lateSince: open ? (alloc.find((l) => l.state === "LATE")?.dueOn ?? null) : null,
       penaltyRate: Number(r.penaltyRate),
       standing: standing(alloc, r.status),
+      possession: r.status === "CANCELLED" ? null : possession(r.siteSlug, cents(r.price), paid.get(r.id) ?? 0),
       lines: alloc,
       next: next ? { label: next.label, dueOn: next.dueOn, amount: next.amount - next.paid } : null,
       reservedOn: dateToDay(r.reservedAt),
@@ -150,7 +156,7 @@ export async function getContract(id: string) {
       lot: lots,
       block: blocks.name,
       agent: agents,
-      site: { name: projects.name, location: projects.location },
+      site: { name: projects.name, location: projects.location, slug: projects.slug },
     })
     .from(contracts)
     .innerJoin(buyers, eq(buyers.id, contracts.buyerId))
@@ -208,6 +214,15 @@ export async function getContract(id: string) {
     agent: row.agent ? { id: row.agent.id, fullName: row.agent.fullName } : null,
     schedule,
     standing: standing(schedule, c.status),
+    possession:
+      c.status === "CANCELLED"
+        ? null
+        : possession(
+            row.site.slug,
+            cents(c.totalPrice),
+            paid.get(id) ?? 0,
+            paymentRows.filter((p) => p.status === "VERIFIED"),
+          ),
     paid: paid.get(id) ?? 0,
     pending: pending.get(id) ?? 0,
     payments: paymentRows,

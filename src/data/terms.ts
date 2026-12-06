@@ -51,3 +51,11 @@ export const DEFAULT_COMMISSION = {
   rate: 5, // % of the selling price
   trigger: "ON_DOWN_PAYMENT", // earned once the down payment is fully paid
 } as const;
+
+// When a buyer may take the lot. Costa Preciosa's Contract to Sell (Possession of Property):
+// AAAC hands over the lot "after the necessary site development and after cumulative
+// payment of at least sixty percent (60%) of the total contract price". Consolacion's
+// contracts promise peaceful possession with no percentage, so they're not listed.
+export const POSSESSION_PERCENT: Record<string, number> = {
+  "costa-preciosa": 60,
+};

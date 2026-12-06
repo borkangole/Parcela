@@ -1,5 +1,6 @@
 // Contract words and the rule that turns payments into "what's paid, what's due".
 // Shared by the server and the browser.
+import { POSSESSION_PERCENT } from "../data/terms";
 import { addDays, formatDay } from "./dates";
 import type { ScheduleKind } from "./schedule";
 
@@ -110,6 +111,48 @@ export function describeStanding(s: Standing): string | null {
     return `${s.missed} payments missed in a row. Under the Contract to Sell, missing ${MISSED_FOR_DEFAULT} in a row puts the contract in default.`;
   if (s.level === "MISSED") return `1 payment missed, due ${formatDay(s.firstMissedOn!)}. The grace period runs until ${formatDay(s.graceUntil!)}.`;
   return null;
+}
+
+// ─────────────────────────── Possession ───────────────────────────
+
+export type Possession = {
+  percent: number; // of the contract price, e.g. 60
+  threshold: number; // centavos that must be paid
+  reached: boolean;
+  reachedOn: string | null; // the day the payment that crossed it was made, when known
+  toGo: number; // centavos still to pay to reach it
+};
+
+/**
+ * Where a contract stands against its possession clause (POSSESSION_PERCENT), or null when
+ * its subdivision's contracts have none. Counts verified payments only. Pass the verified
+ * payments to learn the day it was reached; without them, only whether it was.
+ */
+export function possession(
+  slug: string | null | undefined,
+  price: number,
+  paidTotal: number,
+  verified?: { paidOn: string; recordedAt?: string; amount: number }[],
+): Possession | null {
+  const percent = slug ? POSSESSION_PERCENT[slug] : undefined;
+  if (!percent) return null;
+  const threshold = Math.ceil((price * percent) / 100);
+  const reached = paidTotal >= threshold;
+  let reachedOn: string | null = null;
+  if (reached && verified) {
+    let sum = 0;
+    const inOrder = [...verified].sort(
+      (a, b) => a.paidOn.localeCompare(b.paidOn) || (a.recordedAt ?? "").localeCompare(b.recordedAt ?? ""),
+    );
+    for (const p of inOrder) {
+      sum += p.amount;
+      if (sum >= threshold) {
+        reachedOn = p.paidOn;
+        break;
+      }
+    }
+  }
+  return { percent, threshold, reached, reachedOn, toGo: Math.max(threshold - paidTotal, 0) };
 }
 
 /** "₱1,234.56" from centavos. */

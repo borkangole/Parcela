@@ -120,9 +120,7 @@ export function ContractsWorkspace({
                       <span className="text-grey"> · Lot {r.lotCode}</span>
                     </p>
                     <div className="mt-2.5 flex items-center gap-3">
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-ink" style={{ width: `${pct}%` }} />
-                      </div>
+                      <PaidBar pct={pct} row={r} className="flex-1" />
                       <p className="text-[0.75rem] text-grey tabular-nums">
                         {peso(r.paid)} of {peso(r.total)}
                       </p>
@@ -183,9 +181,7 @@ export function ContractsWorkspace({
                       <td className="px-3 py-3 whitespace-nowrap text-ink tabular-nums">{r.lotCode}</td>
                       <td className="px-3 py-3 text-right text-ink tabular-nums">{peso(r.price)}</td>
                       <td className="w-40 px-3 py-3">
-                        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                          <div className="h-full rounded-full bg-ink" style={{ width: `${pct}%` }} />
-                        </div>
+                        <PaidBar pct={pct} row={r} />
                         <p className="mt-1 text-[0.75rem] text-grey tabular-nums">
                           {peso(r.paid)} of {peso(r.total)}
                         </p>
@@ -225,5 +221,29 @@ export function ContractsWorkspace({
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * How much is paid, with a tick at the contract's possession point (60% of the price in
+ * Costa Preciosa) so it's plain how close a buyer is to taking the lot.
+ */
+function PaidBar({ pct, row, className }: { pct: number; row: ContractRow; className?: string }) {
+  const p = row.possession;
+  const at = p && row.total ? Math.min(100, (p.threshold / row.total) * 100) : null;
+  return (
+    <div className={cn("relative", className)}>
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <div className="h-full rounded-full bg-ink" style={{ width: `${pct}%` }} />
+      </div>
+      {at !== null && !p!.reached ? (
+        <span
+          title={`Possession at ${p!.percent}% paid`}
+          aria-hidden
+          className="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 rounded-full bg-cherry"
+          style={{ left: `${at}%` }}
+        />
+      ) : null}
+    </div>
   );
 }

@@ -130,7 +130,17 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
       <section className="grid grid-cols-2 overflow-hidden rounded-lg border border-border/80 bg-card lg:grid-cols-4">
         <Figure label="Price" value={peso(c.price)} />
         <Figure label="Total to pay" value={peso(total)} note={c.interestRate ? `With ${c.interestRate}% interest a year` : undefined} />
-        <Figure label="Paid" value={peso(c.paid)} note={total ? `${Math.round((c.paid / total) * 100)}%` : undefined} />
+        <Figure
+          label="Paid"
+          value={peso(c.paid)}
+          note={
+            total
+              ? `${Math.round((c.paid / total) * 100)}%${
+                  c.possession ? ` · possession ${c.possession.reached ? "point reached" : `at ${c.possession.percent}%`}` : ""
+                }`
+              : undefined
+          }
+        />
         <Figure
           label={late > 0 ? "Late" : "Left to pay"}
           value={peso(late > 0 ? late : Math.max(total - c.paid, 0))}
@@ -254,6 +264,27 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
             <dl className="space-y-1 text-[0.8125rem]">
               <Pair k="Lot" v={`${c.lot.code}, Block ${c.lot.block}`} />
               <Pair k="Area" v={`${formatNumber(c.lot.area)} sq.m.`} />
+              {c.possession ? (
+                // From the Contract to Sell: the lot is handed over once enough is paid and the site work is done.
+                <div className="flex justify-between gap-4">
+                  <dt className="text-grey">Possession</dt>
+                  <dd className="text-right">
+                    {c.possession.reached ? (
+                      <span className="font-medium text-ink">
+                        {c.possession.percent}% paid
+                        {c.possession.reachedOn ? ` on ${formatDay(c.possession.reachedOn)}` : ""}
+                      </span>
+                    ) : (
+                      <span className="text-ink tabular-nums">
+                        At {c.possession.percent}% paid · {peso(c.possession.toGo)} to go
+                      </span>
+                    )}
+                    <span className="block text-[0.75rem] text-grey">
+                      {c.possession.reached ? "The buyer can take the lot once the site work is done." : "And once the site work is done."}
+                    </span>
+                  </dd>
+                </div>
+              ) : null}
               <Pair k="Agent" v={c.agent?.fullName ?? "None (direct sale)"} />
               {commission ? (
                 <Pair
