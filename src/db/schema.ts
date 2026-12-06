@@ -48,6 +48,8 @@ export const projects = pgTable("projects", {
   location: text("location"),
   grossArea: sqm("gross_area").notNull(),
   notes: text("notes"),
+  // Who signs receipts as the owner, set on the Settings page. Empty leaves a blank line to sign.
+  ownerName: text("owner_name"),
   // Where the plan sits on the satellite map: the plan's centre, and how far it is turned
   // from north (degrees, clockwise). Filled by the seed from MAP_PLACEMENT.
   mapLat: numeric("map_lat", { precision: 10, scale: 7 }),

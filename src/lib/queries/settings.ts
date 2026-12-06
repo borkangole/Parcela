@@ -17,6 +17,8 @@ export type ProjectSettings = {
   name: string;
   location: string | null;
   notes: string | null;
+  /** Who signs receipts as the owner. */
+  ownerName: string | null;
   grossArea: number;
   saleableLots: number;
   defaults: ContractDefaults;
@@ -37,6 +39,7 @@ export async function getProjectSettings(projectId: string | undefined): Promise
     name: p.name,
     location: p.location,
     notes: p.notes,
+    ownerName: p.ownerName,
     grossArea: Number(p.grossArea),
     saleableLots: n,
     defaults: withDefaults(p.contractDefaults, p.slug),

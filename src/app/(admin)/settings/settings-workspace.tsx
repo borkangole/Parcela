@@ -354,9 +354,14 @@ function ProjectCard({ project }: { project: ProjectSettings }) {
   const [name, setName] = useState(project.name);
   const [location, setLocation] = useState(project.location ?? "");
   const [notes, setNotes] = useState(project.notes ?? "");
+  const [ownerName, setOwnerName] = useState(project.ownerName ?? "");
   const [result, setResult] = useState<SettingsResult | null>(null);
   const [pending, start] = useTransition();
-  const dirty = name !== project.name || location !== (project.location ?? "") || notes !== (project.notes ?? "");
+  const dirty =
+    name !== project.name ||
+    location !== (project.location ?? "") ||
+    notes !== (project.notes ?? "") ||
+    ownerName !== (project.ownerName ?? "");
 
   return (
     <Card title={`Subdivision · ${project.name}`}>
@@ -369,7 +374,7 @@ function ProjectCard({ project }: { project: ProjectSettings }) {
         onSubmit={(e) => {
           e.preventDefault();
           setResult(null);
-          start(async () => setResult(await updateProjectDetails({ projectId: project.id, name, location, notes })));
+          start(async () => setResult(await updateProjectDetails({ projectId: project.id, name, location, notes, ownerName })));
         }}
       >
         <Field label="Name" htmlFor="p-name">
@@ -385,6 +390,15 @@ function ProjectCard({ project }: { project: ProjectSettings }) {
             onChange={(e) => setNotes(e.target.value)}
             rows={3}
             placeholder="e.g. DHSUD license number, title number"
+          />
+        </Field>
+        <Field label="Owner, signs receipts" htmlFor="p-owner">
+          <Input
+            id="p-owner"
+            value={ownerName}
+            onChange={(e) => setOwnerName(e.target.value)}
+            className="h-9"
+            placeholder="Full name, as signed"
           />
         </Field>
         <div className="flex items-center justify-between gap-3">

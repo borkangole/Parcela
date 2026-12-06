@@ -102,6 +102,11 @@ const Project = z.object({
     .trim()
     .max(2000)
     .transform((s) => s || null),
+  ownerName: z
+    .string()
+    .trim()
+    .max(80, "That name is too long.")
+    .transform((s) => s || null),
 });
 
 export async function updateProjectDetails(raw: unknown): Promise<SettingsResult> {
@@ -112,7 +117,7 @@ export async function updateProjectDetails(raw: unknown): Promise<SettingsResult
 
   const p = await project(projectId);
   if (!p) return { ok: false, error: "The project isn't set up yet. Run the seed first." };
-  if (p.name === next.name && p.location === next.location && p.notes === next.notes) {
+  if (p.name === next.name && p.location === next.location && p.notes === next.notes && p.ownerName === next.ownerName) {
     return { ok: true, message: "Nothing changed." };
   }
 
@@ -124,7 +129,7 @@ export async function updateProjectDetails(raw: unknown): Promise<SettingsResult
         action: "project.updated",
         entity: "project",
         entityId: p.id,
-        before: { name: p.name, location: p.location, notes: p.notes },
+        before: { name: p.name, location: p.location, notes: p.notes, ownerName: p.ownerName },
         after: next,
       });
     });

@@ -288,7 +288,10 @@ export function describeProjectEvent(e: AuditEntry): string {
         .join(" · ")}`;
     case "project.updated": {
       const before = e.before ?? {};
-      const changed = (["name", "location", "notes"] as const).filter((k) => k in after && before[k] !== after[k]);
+      const words = { name: "name", location: "location", notes: "notes", ownerName: "owner's name" } as const;
+      const changed = (Object.keys(words) as (keyof typeof words)[])
+        .filter((k) => k in after && (before[k] ?? null) !== (after[k] ?? null))
+        .map((k) => words[k]);
       return changed.length ? `Subdivision ${changed.join(", ")} changed` : "Subdivision details saved";
     }
     default:

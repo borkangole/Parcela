@@ -192,7 +192,7 @@ export async function getContract(id: string) {
       lot: lots,
       block: blocks.name,
       agent: agents,
-      site: { name: projects.name, location: projects.location, slug: projects.slug },
+      site: { name: projects.name, location: projects.location, slug: projects.slug, ownerName: projects.ownerName },
     })
     .from(contracts)
     .innerJoin(buyers, eq(buyers.id, contracts.buyerId))

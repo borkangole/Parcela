@@ -25,7 +25,7 @@ export default function AdminLayout({ children }: LayoutProps<"/">) {
       <SidebarInset className="min-w-0 bg-background">
         <TopBar />
         {/* On a phone the tabs sit over the bottom of the page, so leave room for them */}
-        <div className="mx-auto w-full max-w-[80rem] flex-1 px-4 pt-6 pb-28 sm:px-8 sm:pt-10 md:pb-10">
+        <div className="mx-auto w-full max-w-[80rem] flex-1 px-4 pt-6 pb-28 sm:px-8 sm:pt-10 md:pb-10 print:p-0">
           <Suspense fallback={null}>
             <AdminOnly>{children}</AdminOnly>
           </Suspense>
