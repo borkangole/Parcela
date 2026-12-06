@@ -13,7 +13,7 @@ import { formatLongDate, formatNumber, formatPeso, formatShortDate } from "@/lib
 import { type LotStatus } from "@/components/lots/lot-status";
 import { formatDay, todayInManila } from "@/lib/dates";
 import { getShownProjectIds, getShownProjects } from "@/lib/project";
-import { getUpcomingDue, getWaitingPayments } from "@/lib/queries/contracts";
+import { getContracts, getUpcomingDue, getWaitingPayments } from "@/lib/queries/contracts";
 import {
   getFollowUpsDue,
   getLapsedReservations,
@@ -51,14 +51,18 @@ async function Dashboard() {
       </Panel>
     );
   }
-  const [ledger, due, trend, followUps, lapsed, waiting] = await Promise.all([
+  const [ledger, due, trend, followUps, lapsed, waiting, contractRows] = await Promise.all([
     getLedger(ids),
     getUpcomingDue(ids, 7),
     getMonthlyTrend(ids),
     getFollowUpsDue(today),
     getLapsedReservations(today, ids),
     getWaitingPayments(ids),
+    getContracts({ projectIds: ids }),
   ]);
+  // Missed payments in a row, from the Contract to Sell: 2 is one short of a default, 3 is one.
+  const inDefault = contractRows.filter((r) => r.standing.level === "DEFAULT");
+  const atRisk = contractRows.filter((r) => r.standing.level === "AT_RISK");
 
   const counts: Record<LotStatus, number> = { AVAILABLE: 0, RESERVED: 0, SOLD: 0, UNAVAILABLE: 0 };
   for (const i of inventories) for (const s of ORDER) counts[s] += i.counts[s];
@@ -188,7 +192,13 @@ async function Dashboard() {
         </Panel>
 
         <Panel title="Needs attention" aside={<PanelLink href="/lots">Lots</PanelLink>} className="max-lg:order-1">
-          {onHold.length === 0 && ledger.pastDueAccounts === 0 && followUps === 0 && lapsed.length === 0 && waiting.count === 0 ? (
+          {onHold.length === 0 &&
+          ledger.pastDueAccounts === 0 &&
+          followUps === 0 &&
+          lapsed.length === 0 &&
+          waiting.count === 0 &&
+          inDefault.length === 0 &&
+          atRisk.length === 0 ? (
             <Empty>Nothing needs you right now.</Empty>
           ) : (
             <ul className="divide-y divide-border/70">
@@ -203,6 +213,42 @@ async function Dashboard() {
                     </p>
                     <p className="text-[0.8125rem] text-grey">
                       {formatPeso(Math.round(waiting.amount / 100))} in all. Each counts toward its balance once it&apos;s checked.
+                    </p>
+                  </div>
+                </li>
+              )}
+              {inDefault.length > 0 && (
+                <li className="flex items-start gap-3 py-3 text-[0.875rem]">
+                  <span className="mt-1.5 size-2 shrink-0 rounded-full bg-cherry" aria-hidden />
+                  <div>
+                    <p className="font-medium text-cherry">
+                      <Link href="/contracts?show=behind" className="underline-offset-4 hover:underline">
+                        {inDefault.length === 1
+                          ? `${inDefault[0].contractNo} is in default`
+                          : `${inDefault.length} contracts are in default`}
+                      </Link>
+                    </p>
+                    <p className="text-[0.8125rem] text-grey">
+                      {inDefault.length === 1 ? `${inDefault[0].buyerName}, ` : ""}3 or more payments missed in a row. The owner
+                      decides whether to end {inDefault.length === 1 ? "it" : "them"}.
+                    </p>
+                  </div>
+                </li>
+              )}
+              {atRisk.length > 0 && (
+                <li className="flex items-start gap-3 py-3 text-[0.875rem]">
+                  <span className="mt-1.5 size-2 shrink-0 rounded-full border-2 border-cherry" aria-hidden />
+                  <div>
+                    <p className="font-medium text-ink">
+                      <Link href="/contracts?show=behind" className="underline-offset-4 hover:underline">
+                        {atRisk.length === 1
+                          ? `${atRisk[0].contractNo} is one payment from default`
+                          : `${atRisk.length} contracts are one payment from default`}
+                      </Link>
+                    </p>
+                    <p className="text-[0.8125rem] text-grey">
+                      {atRisk.length === 1 ? `${atRisk[0].buyerName}: ` : ""}2 payments missed in a row. Call before the next due
+                      day.
                     </p>
                   </div>
                 </li>

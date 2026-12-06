@@ -1,5 +1,6 @@
 // Contract words and the rule that turns payments into "what's paid, what's due".
 // Shared by the server and the browser.
+import { addDays, formatDay } from "./dates";
 import type { ScheduleKind } from "./schedule";
 
 export const CONTRACT_STATUSES = ["RESERVED", "ACTIVE", "COMPLETED", "CANCELLED"] as const;
@@ -52,6 +53,63 @@ export function allocate(
       paid >= l.amount ? "PAID" : l.dueOn < today ? "LATE" : paid > 0 ? "PARTIAL" : l.dueOn === today ? "DUE" : "UPCOMING";
     return { ...l, paid, state };
   });
+}
+
+// ─────────────────────────── Missed payments and default ───────────────────────────
+// From AAAC's Contracts to Sell: a payment not made on its due day is missed; there's a
+// grace period of 30 days counted from the day after the first missed due day; and missing
+// 3 monthly payments in a row is a default, after which AAAC may end the contract with a
+// Notice of Termination. Parcela only shows this. Ending a contract is always the owner's
+// decision, made with Cancel on the contract.
+
+/** Missed payments in a row that make a default. */
+export const MISSED_FOR_DEFAULT = 3;
+/** Days of grace after the first missed due day. */
+export const GRACE_DAYS = 30;
+
+export type Standing = {
+  /** GOOD: nothing missed. MISSED: 1. AT_RISK: one short of a default. DEFAULT: in default. */
+  level: "GOOD" | "MISSED" | "AT_RISK" | "DEFAULT";
+  missed: number; // payments past their due day and not fully paid, in a row
+  firstMissedOn: string | null; // due day of the oldest one
+  graceUntil: string | null; // the grace period's last day
+  defaultSince: string | null; // the day after the due day of the payment that made it a default
+};
+
+/**
+ * How far behind a paying contract is. Payments cover the schedule oldest-first, so every
+ * late line follows the one before it: their count is how many were missed in a row.
+ * Only contracts being paid off count; a reservation waiting on its down payment lapses instead.
+ */
+export function standing(lines: AllocatedLine[], status: ContractStatus): Standing {
+  const late = status === "ACTIVE" ? lines.filter((l) => l.state === "LATE") : [];
+  const missed = late.length;
+  const first = late[0]?.dueOn ?? null;
+  return {
+    level: missed === 0 ? "GOOD" : missed >= MISSED_FOR_DEFAULT ? "DEFAULT" : missed === MISSED_FOR_DEFAULT - 1 ? "AT_RISK" : "MISSED",
+    missed,
+    firstMissedOn: first,
+    graceUntil: first ? addDays(first, GRACE_DAYS) : null,
+    defaultSince: missed >= MISSED_FOR_DEFAULT ? addDays(late[MISSED_FOR_DEFAULT - 1].dueOn, 1) : null,
+  };
+}
+
+/** One line for lists: "2 missed in a row", "In default". Null when nothing is missed. */
+export function standingLabel(s: Standing): string | null {
+  if (s.level === "DEFAULT") return "In default";
+  if (s.level === "AT_RISK") return `${s.missed} missed in a row`;
+  if (s.level === "MISSED") return "1 missed";
+  return null;
+}
+
+/** A sentence for the contract page and the statement. */
+export function describeStanding(s: Standing): string | null {
+  if (s.level === "DEFAULT")
+    return `${s.missed} payments missed in a row. Under the Contract to Sell, the account has been in default since ${formatDay(s.defaultSince!)}.`;
+  if (s.level === "AT_RISK")
+    return `${s.missed} payments missed in a row. Under the Contract to Sell, missing ${MISSED_FOR_DEFAULT} in a row puts the contract in default.`;
+  if (s.level === "MISSED") return `1 payment missed, due ${formatDay(s.firstMissedOn!)}. The grace period runs until ${formatDay(s.graceUntil!)}.`;
+  return null;
 }
 
 /** "₱1,234.56" from centavos. */

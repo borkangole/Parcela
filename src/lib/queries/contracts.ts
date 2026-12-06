@@ -4,7 +4,15 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { agents, blocks, buyers, contracts, installments, lots, payments, projects, user } from "@/db/schema";
-import { type AllocatedLine, allocate, type ContractStatus, labelLines, type TaxParty } from "@/lib/contracts";
+import {
+  type AllocatedLine,
+  allocate,
+  type ContractStatus,
+  labelLines,
+  type Standing,
+  standing,
+  type TaxParty,
+} from "@/lib/contracts";
 import { addDays, dateToDay, todayInManila } from "@/lib/dates";
 import type { ScheduleKind } from "@/lib/schedule";
 
@@ -64,6 +72,7 @@ export type ContractRow = {
   pending: number; // recorded, waiting to be verified
   late: number; // overdue and unpaid
   lateSince: string | null; // due day of the oldest late amount
+  standing: Standing; // payments missed in a row, and whether that's a default
   penaltyRate: number; // % a month
   next: { label: string; dueOn: string; amount: number } | null;
   /** Every scheduled amount, with what's covered. */
@@ -122,6 +131,7 @@ export async function getContracts(filter: { projectIds?: string[] } = {}): Prom
       late: open ? alloc.filter((l) => l.state === "LATE").reduce((s, l) => s + l.amount - l.paid, 0) : 0,
       lateSince: open ? (alloc.find((l) => l.state === "LATE")?.dueOn ?? null) : null,
       penaltyRate: Number(r.penaltyRate),
+      standing: standing(alloc, r.status),
       lines: alloc,
       next: next ? { label: next.label, dueOn: next.dueOn, amount: next.amount - next.paid } : null,
       reservedOn: dateToDay(r.reservedAt),
@@ -197,6 +207,7 @@ export async function getContract(id: string) {
     site: row.site,
     agent: row.agent ? { id: row.agent.id, fullName: row.agent.fullName } : null,
     schedule,
+    standing: standing(schedule, c.status),
     paid: paid.get(id) ?? 0,
     pending: pending.get(id) ?? 0,
     payments: paymentRows,

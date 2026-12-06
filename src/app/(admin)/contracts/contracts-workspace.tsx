@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Chip, Chips } from "@/components/app/chips";
-import { ContractStatusBadge } from "@/components/contracts/contract-status";
+import { ContractStatusBadge, StandingBadge } from "@/components/contracts/contract-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ContractStatus } from "@/lib/contracts";
@@ -16,18 +16,34 @@ import type { ContractRow } from "@/lib/queries/contracts";
 import { cn } from "@/lib/utils";
 import { matchesLotCode } from "@/data/projects";
 
-type Show = "OPEN" | ContractStatus | "ALL";
+// "BEHIND": paying contracts with missed payments, the ones to call first.
+export type Show = "OPEN" | ContractStatus | "BEHIND" | "ALL";
 const peso = (c: number) => formatPeso(Math.round(c / 100));
 
-export function ContractsWorkspace({ contracts, today }: { contracts: ContractRow[]; today: string }) {
+export function ContractsWorkspace({
+  contracts,
+  today,
+  initialShow = "OPEN",
+}: {
+  contracts: ContractRow[];
+  today: string;
+  initialShow?: Show;
+}) {
   const router = useRouter();
-  const [show, setShow] = useState<Show>("OPEN");
+  const [show, setShow] = useState<Show>(initialShow);
   const [query, setQuery] = useState("");
 
-  const match = (r: ContractRow, s: Show) => (s === "ALL" ? true : s === "OPEN" ? r.status !== "CANCELLED" : r.status === s);
+  const match = (r: ContractRow, s: Show) =>
+    s === "ALL"
+      ? true
+      : s === "OPEN"
+        ? r.status !== "CANCELLED"
+        : s === "BEHIND"
+          ? r.standing.level !== "GOOD"
+          : r.status === s;
   const count = (s: Show) => contracts.filter((r) => match(r, s)).length;
   const q = query.trim().toLowerCase();
-  const shown = contracts.filter(
+  const found = contracts.filter(
     (r) =>
       match(r, show) &&
       (!q ||
@@ -36,11 +52,14 @@ export function ContractsWorkspace({ contracts, today }: { contracts: ContractRo
         matchesLotCode(r.lotCode, q) ||
         (r.agentName ?? "").toLowerCase().includes(q)),
   );
+  // Missed payments: the most missed first, so the calls start with the accounts in default.
+  const shown = show === "BEHIND" ? [...found].sort((a, b) => b.standing.missed - a.standing.missed) : found;
 
   const filters: [Show, string][] = [
     ["OPEN", "Open"],
     ["RESERVED", "Reserved"],
     ["ACTIVE", "Paying"],
+    ["BEHIND", "Missed payments"],
     ["COMPLETED", "Fully paid"],
     ["CANCELLED", "Cancelled"],
     ["ALL", "All"],
@@ -91,7 +110,10 @@ export function ContractsWorkspace({ contracts, today }: { contracts: ContractRo
                   <Link href={`/contracts/${r.id}`} className="block px-6 py-4 transition-colors active:bg-muted/60">
                     <div className="flex items-baseline justify-between gap-3">
                       <p className="font-medium text-ink tabular-nums">{r.contractNo}</p>
-                      <ContractStatusBadge status={r.status} />
+                      <span className="flex items-center gap-2">
+                        <StandingBadge standing={r.standing} />
+                        <ContractStatusBadge status={r.status} />
+                      </span>
                     </div>
                     <p className="mt-1 text-[0.875rem] text-ink">
                       {r.buyerName}
@@ -184,6 +206,7 @@ export function ContractsWorkspace({ contracts, today }: { contracts: ContractRo
                       </td>
                       <td className="px-3 py-3">
                         <ContractStatusBadge status={r.status} />
+                        <StandingBadge standing={r.standing} className="mt-1" />
                         {expiring ? (
                           <p className={cn("mt-0.5 text-[0.75rem]", expiring.late ? "text-cherry" : "text-grey")}>
                             {expiring.late ? "Reservation lapsed" : `Holds until ${formatDay(r.reservationExpiresOn!)}`}

@@ -1,6 +1,6 @@
 // One contract: the money at a glance, the full payment schedule, the people, the terms,
 // and what can be done next (extend a reservation, change the tax split, cancel).
-import { ArrowUpRight, Check, FileText, MessageSquare, Phone } from "lucide-react";
+import { ArrowUpRight, Check, FileText, MessageSquare, Phone, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,7 +10,7 @@ import { ContractStatusBadge } from "@/components/contracts/contract-status";
 import { History } from "@/components/people/history";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeContractEvent } from "@/lib/audit-text";
-import type { AllocatedLine } from "@/lib/contracts";
+import { type AllocatedLine, MISSED_FOR_DEFAULT, type Standing } from "@/lib/contracts";
 import { describeFollowUp, formatDay } from "@/lib/dates";
 import { formatDateTime, formatNumber, formatPesoExact } from "@/lib/format";
 import { penaltySoFar } from "@/lib/payments";
@@ -122,6 +122,9 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
           {c.refund !== null ? <p className="mt-1 text-ink">Refund: {peso(c.refund)}</p> : null}
         </section>
       ) : null}
+
+      {/* Missed payments: one short of a default, or in one (from the Contract to Sell) */}
+      {open && c.standing.level !== "GOOD" ? <StandingNotice standing={c.standing} late={late} /> : null}
 
       {/* Money at a glance */}
       <section className="grid grid-cols-2 overflow-hidden rounded-lg border border-border/80 bg-card lg:grid-cols-4">
@@ -404,5 +407,50 @@ function ContractSkeleton() {
       <Skeleton className="h-24 rounded-lg" />
       <Skeleton className="h-[28rem] rounded-lg" />
     </div>
+  );
+}
+
+/**
+ * What missed payments mean under the Contract to Sell. A default never cancels anything
+ * here: ending the contract stays the owner's decision, made with Cancel contract.
+ */
+function StandingNotice({ standing, late }: { standing: Standing; late: number }) {
+  const serious = standing.level === "DEFAULT";
+  return (
+    <section
+      className={cn(
+        "rounded-lg border px-5 py-4 text-[0.875rem]",
+        serious ? "border-cherry/40 bg-cherry/[0.04]" : standing.level === "AT_RISK" ? "border-cherry/30 bg-card" : "border-border/80 bg-card",
+      )}
+    >
+      <p className={cn("flex items-center gap-2 font-medium", standing.level === "MISSED" ? "text-ink" : "text-cherry")}>
+        <TriangleAlert className="size-4 shrink-0" aria-hidden />
+        {serious
+          ? `In default since ${formatDay(standing.defaultSince!)}`
+          : standing.level === "AT_RISK"
+            ? `${standing.missed} payments missed in a row: one more is a default`
+            : "1 payment missed"}
+      </p>
+      <p className="mt-1 text-grey">
+        {serious ? (
+          <>
+            {standing.missed} payments missed in a row, {peso(late)} unpaid. Under the Contract to Sell, AAAC may now end the
+            contract with a Notice of Termination. Parcela doesn&apos;t cancel anything by itself: if the owner decides to, use
+            Cancel contract. A buyer who has paid for 2 years or more may be owed a refund under the Maceda Law (RA 6552).
+          </>
+        ) : standing.level === "AT_RISK" ? (
+          <>
+            {peso(late)} unpaid since {formatDay(standing.firstMissedOn!)}. Under the Contract to Sell, missing{" "}
+            {MISSED_FOR_DEFAULT} monthly payments in a row puts the contract in default. Contact the buyer before the next due
+            day.
+          </>
+        ) : (
+          <>
+            {peso(late)} was due {formatDay(standing.firstMissedOn!)}. The contract gives a grace period until{" "}
+            {formatDay(standing.graceUntil!)}.
+          </>
+        )}
+      </p>
+    </section>
   );
 }

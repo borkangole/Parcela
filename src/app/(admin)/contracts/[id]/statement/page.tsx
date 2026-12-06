@@ -8,7 +8,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { PrintButton } from "@/components/app/print-button";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { AllocatedLine } from "@/lib/contracts";
+import { type AllocatedLine, describeStanding } from "@/lib/contracts";
 import { formatDayWithYear } from "@/lib/dates";
 import { formatNumber, formatPesoExact } from "@/lib/format";
 import { PAYMENT_METHOD_LABEL, penaltySoFar } from "@/lib/payments";
@@ -42,6 +42,7 @@ async function Statement({ params }: Pick<PageProps<"/contracts/[id]/statement">
   const late = lateLines.reduce((n, l) => n + l.amount - l.paid, 0);
   const lateSince = lateLines[0]?.dueOn ?? null;
   const penalty = penaltySoFar(late, lateSince, c.penaltyRate, c.today);
+  const notice = describeStanding(c.standing);
   const dueToday = c.schedule.filter((l) => l.state === "DUE").reduce((n, l) => n + l.amount - l.paid, 0);
   const next = c.schedule.find((l) => l.state === "UPCOMING" || l.state === "PARTIAL");
   const received = c.payments.filter((p) => p.status === "VERIFIED").sort((a, b) => a.paidOn.localeCompare(b.paidOn));
@@ -156,6 +157,11 @@ async function Statement({ params }: Pick<PageProps<"/contracts/[id]/statement">
             <Sum label="Due now" value={peso(0)} note="Fully paid" last />
           )}
         </section>
+
+        {/* Missed payments, in the Contract to Sell's own terms */}
+        {!cancelled && notice ? (
+          <p className="mt-3 border-l-2 border-cherry pl-3 text-[0.75rem] leading-snug text-ink">{notice}</p>
+        ) : null}
 
         {/* The schedule, filled in by what's been paid */}
         <section className="mt-8">
