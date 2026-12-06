@@ -1,7 +1,7 @@
 // The standard terms a new contract starts from. Shared by the Settings page (to edit them),
 // the server (to check and save them) and the contract form (to pre-fill it).
 import { z } from "zod";
-import { DEFAULT_TERMS } from "../data/terms";
+import { DEFAULT_TERMS, PROJECT_TERMS } from "../data/terms";
 
 const party = z.enum(["SELLER", "BUYER", "SHARED"]);
 const num = (label: string, min: number, max: number, whole = false) =>
@@ -30,7 +30,10 @@ export const ContractDefaultsSchema = z
 
 export type ContractDefaults = z.infer<typeof ContractDefaultsSchema>;
 
-/** What's saved, filled in with the built-in placeholders for anything missing. */
-export function withDefaults(saved: Partial<ContractDefaults> | null | undefined): ContractDefaults {
-  return { ...DEFAULT_TERMS, ...(saved ?? {}) };
+/**
+ * What's saved, filled in for anything missing from the subdivision's own starting terms
+ * (taken from its contracts), then the general ones.
+ */
+export function withDefaults(saved: Partial<ContractDefaults> | null | undefined, slug?: string | null): ContractDefaults {
+  return { ...DEFAULT_TERMS, ...((slug && PROJECT_TERMS[slug]) || {}), ...(saved ?? {}) };
 }

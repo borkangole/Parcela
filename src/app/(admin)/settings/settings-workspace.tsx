@@ -178,7 +178,7 @@ function TermsCard({
       aside={
         saved ? null : (
           <span className="rounded-full border border-silver px-2.5 py-0.5 text-[0.6875rem] font-medium text-grey">
-            Placeholders, not confirmed
+            From your contracts, not confirmed
           </span>
         )
       }

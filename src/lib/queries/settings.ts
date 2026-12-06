@@ -9,7 +9,7 @@ import { type ContractDefaults, withDefaults } from "@/lib/contract-defaults";
 export async function getContractDefaults(projectId: string | undefined): Promise<ContractDefaults> {
   if (!projectId) return withDefaults(null);
   const [p] = await db.select().from(projects).where(eq(projects.id, projectId));
-  return withDefaults(p?.contractDefaults);
+  return withDefaults(p?.contractDefaults, p?.slug);
 }
 
 export type ProjectSettings = {
@@ -20,7 +20,7 @@ export type ProjectSettings = {
   grossArea: number;
   saleableLots: number;
   defaults: ContractDefaults;
-  /** False while the terms are still the built-in placeholders (nobody has saved them yet). */
+  /** False while the terms are still the starting ones from the contracts (nobody has saved them yet). */
   defaultsSaved: boolean;
 };
 
@@ -39,7 +39,7 @@ export async function getProjectSettings(projectId: string | undefined): Promise
     notes: p.notes,
     grossArea: Number(p.grossArea),
     saleableLots: n,
-    defaults: withDefaults(p.contractDefaults),
+    defaults: withDefaults(p.contractDefaults, p.slug),
     defaultsSaved: p.contractDefaults !== null,
   };
 }

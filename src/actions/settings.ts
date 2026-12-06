@@ -58,7 +58,7 @@ export async function updateContractDefaults(raw: unknown): Promise<SettingsResu
 
   const p = await project(projectId);
   if (!p) return { ok: false, error: "The project isn't set up yet. Run the seed first." };
-  const was = withDefaults(p.contractDefaults);
+  const was = withDefaults(p.contractDefaults, p.slug);
 
   const before: Record<string, unknown> = {};
   const after: Record<string, unknown> = {};
@@ -68,7 +68,7 @@ export async function updateContractDefaults(raw: unknown): Promise<SettingsResu
       after[k] = next[k];
     }
   }
-  // Saving the placeholders unchanged still counts: it confirms them.
+  // Saving the starting terms unchanged still counts: it confirms them.
   if (Object.keys(after).length === 0 && p.contractDefaults !== null) return { ok: true, message: "Nothing changed." };
 
   await db.transaction(async (tx) => {
