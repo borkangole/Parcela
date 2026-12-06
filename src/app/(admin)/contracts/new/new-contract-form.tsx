@@ -2,9 +2,18 @@
 
 // The reservation form, with a live payment schedule beside it. The schedule comes from
 // the same code the server uses to save it, so the preview is exactly what gets saved.
+import { Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createContract } from "@/actions/contracts";
+import {
+  type BuyerChoice,
+  type BuyerEntry,
+  BuyerEntryFields,
+  buyerPayload,
+  buyerReady as isReady,
+  emptyBuyer,
+} from "@/components/contracts/buyer-entry";
 import { Button } from "@/components/ui/button";
 import { Field, Money, Section, Select, Suffix, Toggle } from "@/components/forms/fields";
 import { Input } from "@/components/ui/input";
@@ -26,7 +35,6 @@ type LotChoice = {
   site: string;
   siteName: string;
 };
-type BuyerChoice = { id: string; fullName: string; phone: string | null };
 
 const peso = (c: number) => formatPesoExact(c / 100);
 const cents = (s: string) => {
@@ -66,6 +74,8 @@ export function NewContractForm({
   const [buyerMode, setBuyerMode] = useState<"new" | "existing">("new");
   const [buyerId, setBuyerId] = useState("");
   const [buyer, setBuyer] = useState({ fullName: inquiry?.clientName ?? "", phone: inquiry?.phone ?? "", email: "", address: "" });
+  // Anyone else named on the contract (a spouse, a sibling): up to 3 more.
+  const [others, setOthers] = useState<BuyerEntry[]>([]);
   const [agentId, setAgentId] = useState(inquiry?.agentId ?? "");
 
   // ── Terms
@@ -167,6 +177,7 @@ export function NewContractForm({
         inquiryId: inquiry?.id,
         agentId,
         buyer: buyerMode === "existing" ? { id: buyerId, fullName: "", phone: "", email: "", address: "" } : buyer,
+        coBuyers: others.map(buyerPayload),
         price,
         reservationFee: reservationFee || "0",
         reservationInDownPayment: rfInDp,
@@ -186,7 +197,10 @@ export function NewContractForm({
     });
   }
 
-  const buyerReady = buyerMode === "existing" ? Boolean(buyerId) : buyer.fullName.trim().length >= 2;
+  const buyerReady =
+    (buyerMode === "existing" ? Boolean(buyerId) : buyer.fullName.trim().length >= 2) && others.every(isReady);
+  // Buyers already named, so the lists don't offer them twice.
+  const taken = [buyerMode === "existing" ? buyerId : "", ...others.map((o) => (o.mode === "existing" ? o.id : ""))].filter(Boolean);
   const canSave = Boolean(lot) && buyerReady && !problem && !pending;
 
   return (
@@ -290,6 +304,39 @@ export function NewContractForm({
               </Field>
             </div>
           )}
+          {others.map((o, i) => (
+            <div key={i} className="space-y-3 border-t border-border/70 pt-4">
+              <div className="flex items-center justify-between">
+                <p className="text-[0.8125rem] font-medium text-ink">Buyer {i + 2}</p>
+                <button
+                  type="button"
+                  onClick={() => setOthers(others.filter((_, j) => j !== i))}
+                  className="inline-flex items-center gap-1 text-[0.8125rem] text-grey transition-colors hover:text-ink"
+                >
+                  <X className="size-3.5" aria-hidden />
+                  Remove
+                </button>
+              </div>
+              <BuyerEntryFields
+                entry={o}
+                onChange={(next) => setOthers(others.map((x, j) => (j === i ? next : x)))}
+                buyers={buyers}
+                taken={taken}
+                idPrefix={`c-co${i}`}
+                label={`Buyer ${i + 2}`}
+              />
+            </div>
+          ))}
+          {others.length < 3 ? (
+            <button
+              type="button"
+              onClick={() => setOthers([...others, emptyBuyer()])}
+              className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-ink underline-offset-4 hover:underline"
+            >
+              <Plus className="size-3.5" aria-hidden />
+              Add another buyer
+            </button>
+          ) : null}
           <Field label="Agent" htmlFor="c-agent">
             <Select id="c-agent" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
               <option value="">No agent (direct sale, no commission)</option>
@@ -396,7 +443,7 @@ export function NewContractForm({
               <Input id="c-bal" type="date" value={balanceFirstDue} onChange={(e) => setBalanceFirst(e.target.value)} className="h-9" />
             </Field>
           </div>
-          <Field label="Late penalty" htmlFor="c-pen" note="Charged on late amounts, once payments are tracked (Step 8).">
+          <Field label="Late penalty" htmlFor="c-pen" note="A percent of the late amount, each month it stays late. AAAC's contracts use none.">
             <Suffix id="c-pen" value={penalty} onChange={setPenalty} suffix="% a month" className="sm:max-w-[12rem]" />
           </Field>
         </Section>
@@ -460,7 +507,7 @@ export function NewContractForm({
           ) : !lot ? (
             <p className="text-[0.8125rem] text-grey">Pick a lot.</p>
           ) : !buyerReady ? (
-            <p className="text-[0.8125rem] text-grey">Add the buyer.</p>
+            <p className="text-[0.8125rem] text-grey">{others.length ? "Add every buyer's name." : "Add the buyer."}</p>
           ) : problem ? (
             <p className="text-[0.8125rem] text-cherry">{problem}</p>
           ) : (

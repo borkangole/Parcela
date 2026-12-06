@@ -6,7 +6,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
-import { agents, auditLogs, buyers, contracts, inquiries, installments, lots, projects } from "@/db/schema";
+import { agents, auditLogs, buyers, contractBuyers, contracts, inquiries, installments, lots, projects } from "@/db/schema";
 import { planFor } from "@/data/projects";
 import { TAX_PARTIES } from "@/lib/contracts";
 import { dayToDate, todayInManila } from "@/lib/dates";
@@ -40,17 +40,33 @@ const rate = (what: string, max: number) =>
   });
 const party = z.enum(TAX_PARTIES);
 
+// A buyer on the form: someone already in Parcela (id), or a new person's details.
+const BuyerInput = z.object({
+  id: z.string().optional(),
+  fullName: z.string().trim().max(120),
+  phone: z.string().trim().max(40),
+  email: z.string().trim().toLowerCase().max(200),
+  address: z.string().trim().max(300),
+});
+type BuyerInput = z.infer<typeof BuyerInput>;
+
+/** Up to 4 buyers on one contract: the main one and 3 more. */
+const MAX_CO_BUYERS = 3;
+
+/** What's wrong with a buyer's details, or null. `who` names them in the message. */
+function buyerProblem(b: BuyerInput, who: string): string | null {
+  if (!b.id && b.fullName.length < 2) return `Enter ${who}'s full name.`;
+  if (!b.id && b.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)) return `${who}'s email address doesn't look right.`;
+  return null;
+}
+
 const NewContract = z.object({
   lotId: z.string().min(1, "Pick a lot."),
   inquiryId: z.string().optional(),
   agentId: z.string().optional(),
-  buyer: z.object({
-    id: z.string().optional(),
-    fullName: z.string().trim().max(120),
-    phone: z.string().trim().max(40),
-    email: z.string().trim().toLowerCase().max(200),
-    address: z.string().trim().max(300),
-  }),
+  buyer: BuyerInput,
+  // The other buyers named on the contract, in order.
+  coBuyers: z.array(BuyerInput).max(MAX_CO_BUYERS, `A contract can have up to ${MAX_CO_BUYERS + 1} buyers.`).default([]),
   price: pesos("price"),
   reservationFee: pesos("reservation fee"),
   reservationInDownPayment: z.boolean(),
@@ -96,10 +112,13 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
   const problem = checkTerms(terms);
   if (problem) return { ok: false, error: problem };
   if (d.reservationExpiresOn < d.reservedOn) return { ok: false, error: "The reservation can't end before it starts." };
-  if (!d.buyer.id && d.buyer.fullName.length < 2) return { ok: false, error: "Enter the buyer's full name." };
-  if (d.buyer.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.buyer.email)) {
-    return { ok: false, error: "The buyer's email address doesn't look right." };
+  const people = [d.buyer, ...d.coBuyers];
+  for (const [i, b] of people.entries()) {
+    const problem = buyerProblem(b, i === 0 ? "the buyer" : `buyer ${i + 1}`);
+    if (problem) return { ok: false, error: problem.charAt(0).toUpperCase() + problem.slice(1) };
   }
+  const picked = people.map((b) => b.id).filter((x): x is string => Boolean(x));
+  if (new Set(picked).size !== picked.length) return { ok: false, error: "The same buyer is picked twice." };
   const schedule = buildSchedule(terms);
 
   // Checks that need the database.
@@ -110,9 +129,9 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
     const [agent] = await db.select().from(agents).where(eq(agents.id, d.agentId));
     if (!agent || !agent.active) return { ok: false, error: "Pick an active agent, or no agent for a direct sale." };
   }
-  if (d.buyer.id) {
-    const [b] = await db.select({ id: buyers.id }).from(buyers).where(eq(buyers.id, d.buyer.id));
-    if (!b) return { ok: false, error: "That buyer no longer exists. Pick again." };
+  if (picked.length) {
+    const found = await db.select({ id: buyers.id }).from(buyers).where(inArray(buyers.id, picked));
+    if (found.length !== picked.length) return { ok: false, error: "A buyer you picked no longer exists. Pick again." };
   }
   let inquiry: typeof inquiries.$inferSelect | null = null;
   if (d.inquiryId) {
@@ -130,19 +149,18 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
         .returning({ id: lots.id });
       if (taken.length === 0) return null;
 
-      const buyerId =
-        d.buyer.id ??
+      // Each buyer: the one picked, or a new record from the details typed in.
+      const buyerIdOf = async (b: BuyerInput) =>
+        b.id ??
         (
           await tx
             .insert(buyers)
-            .values({
-              fullName: d.buyer.fullName,
-              phone: d.buyer.phone || null,
-              email: d.buyer.email || null,
-              address: d.buyer.address || null,
-            })
+            .values({ fullName: b.fullName, phone: b.phone || null, email: b.email || null, address: b.address || null })
             .returning({ id: buyers.id })
         )[0].id;
+      const buyerId = await buyerIdOf(d.buyer);
+      const coBuyerIds: string[] = [];
+      for (const b of d.coBuyers) coBuyerIds.push(await buyerIdOf(b));
 
       // Next contract number in this project's series: CP-0001, CP-0002… (CN-0001 in
       // Consolacion). One at a time, so numbers never repeat.
@@ -151,7 +169,9 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('contract_no'))`);
       const [{ last }] = (
         await tx.execute<{ last: number | null }>(
-          sql`select max(substring(contract_no from ${prefix.length + 2})::int) as last from contracts where contract_no ~ ${`^${prefix}-[0-9]+$`}`,
+          // The number after the dash. (Not substring(… from $1): with a parameter, Postgres
+          // reads it as a pattern to match, not a position, and the count goes wrong.)
+          sql`select max(split_part(contract_no, '-', 2)::int) as last from contracts where contract_no ~ ${`^${prefix}-[0-9]+$`}`,
         )
       ).rows;
       const contractNo = `${prefix}-${String((last ?? 0) + 1).padStart(4, "0")}`;
@@ -180,6 +200,12 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
           ...d.taxes,
         })
         .returning({ id: contracts.id });
+
+      if (coBuyerIds.length) {
+        await tx
+          .insert(contractBuyers)
+          .values(coBuyerIds.map((buyerId, i) => ({ contractId: contract.id, buyerId, position: i + 2 })));
+      }
 
       await tx.insert(installments).values(
         schedule.lines.map((l) => ({
@@ -212,7 +238,13 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
           action: "contract.created",
           entity: "contract",
           entityId: contract.id,
-          after: { contractNo, lot: lot.code, price: pesoString(d.price), total: pesoString(schedule.total) },
+          after: {
+            contractNo,
+            lot: lot.code,
+            price: pesoString(d.price),
+            total: pesoString(schedule.total),
+            ...(coBuyerIds.length ? { buyers: coBuyerIds.length + 1 } : {}),
+          },
         },
         {
           actorId: user.id,
@@ -361,4 +393,84 @@ export async function updateTaxes(raw: unknown): Promise<ContractResult> {
   });
   refresh(id);
   return { ok: true, id, message: "Saved." };
+}
+
+// ─────────────────────────── More than one buyer ───────────────────────────
+
+/** Name another buyer on a contract: someone already in Parcela, or a new person. */
+export async function addContractBuyer(raw: unknown): Promise<ContractResult> {
+  const user = await requirePermission({ contract: ["create"] });
+  const parsed = z.object({ id: z.string(), buyer: BuyerInput }).safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Check the buyer's details." };
+  const { id, buyer } = parsed.data;
+  const problem = buyerProblem(buyer, "the buyer");
+  if (problem) return { ok: false, error: problem.charAt(0).toUpperCase() + problem.slice(1) };
+
+  const [c] = await db.select().from(contracts).where(eq(contracts.id, id));
+  if (!c) return { ok: false, error: "That contract no longer exists." };
+  if (c.status === "CANCELLED") return { ok: false, error: "This contract is cancelled." };
+  const others = await db.select().from(contractBuyers).where(eq(contractBuyers.contractId, id));
+  if (others.length >= MAX_CO_BUYERS) return { ok: false, error: `A contract can have up to ${MAX_CO_BUYERS + 1} buyers.` };
+  if (buyer.id && (buyer.id === c.buyerId || others.some((o) => o.buyerId === buyer.id))) {
+    return { ok: false, error: "That buyer is already on this contract." };
+  }
+
+  const name = await db.transaction(async (tx) => {
+    let buyerId = buyer.id;
+    let fullName = buyer.fullName;
+    if (buyerId) {
+      const [b] = await tx.select({ fullName: buyers.fullName }).from(buyers).where(eq(buyers.id, buyerId));
+      if (!b) return null;
+      fullName = b.fullName;
+    } else {
+      [{ id: buyerId }] = await tx
+        .insert(buyers)
+        .values({ fullName, phone: buyer.phone || null, email: buyer.email || null, address: buyer.address || null })
+        .returning({ id: buyers.id });
+    }
+    const position = Math.max(1, ...others.map((o) => o.position)) + 1;
+    await tx.insert(contractBuyers).values({ contractId: id, buyerId: buyerId!, position });
+    await tx.insert(auditLogs).values({
+      actorId: user.id,
+      action: "contract.buyer_added",
+      entity: "contract",
+      entityId: id,
+      after: { name: fullName },
+    });
+    return fullName;
+  });
+  if (!name) return { ok: false, error: "That buyer no longer exists. Pick again." };
+  refresh(id);
+  return { ok: true, id, message: `${name} is on the contract now.` };
+}
+
+/** Take a buyer off a contract. The main buyer stays: a contract always has one. */
+export async function removeContractBuyer(raw: unknown): Promise<ContractResult> {
+  const user = await requirePermission({ contract: ["create"] });
+  const parsed = z.object({ id: z.string(), buyerId: z.string() }).safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Pick a buyer." };
+  const { id, buyerId } = parsed.data;
+  const [c] = await db.select().from(contracts).where(eq(contracts.id, id));
+  if (!c) return { ok: false, error: "That contract no longer exists." };
+  if (c.status === "CANCELLED") return { ok: false, error: "This contract is cancelled." };
+
+  const [b] = await db.select({ fullName: buyers.fullName }).from(buyers).where(eq(buyers.id, buyerId));
+  const removed = await db.transaction(async (tx) => {
+    const gone = await tx
+      .delete(contractBuyers)
+      .where(and(eq(contractBuyers.contractId, id), eq(contractBuyers.buyerId, buyerId)))
+      .returning({ buyerId: contractBuyers.buyerId });
+    if (gone.length === 0) return false;
+    await tx.insert(auditLogs).values({
+      actorId: user.id,
+      action: "contract.buyer_removed",
+      entity: "contract",
+      entityId: id,
+      before: { name: b?.fullName ?? "A buyer" },
+    });
+    return true;
+  });
+  if (!removed) return { ok: false, error: "That buyer isn't on this contract." };
+  refresh(id);
+  return { ok: true, id, message: `${b?.fullName ?? "The buyer"} is off the contract.` };
 }

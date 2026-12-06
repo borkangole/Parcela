@@ -17,6 +17,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -243,6 +244,24 @@ export const contracts = pgTable(
       .on(t.lotId)
       .where(sql`${t.status} <> 'CANCELLED'`),
   ],
+);
+
+// More than one buyer on a contract (a couple, siblings, a parent and child). The first
+// buyer stays on the contract itself (contracts.buyer_id) and is the one Parcela uses for
+// lists and receipts; this holds the others, in the order they're named on the contract.
+export const contractBuyers = pgTable(
+  "contract_buyers",
+  {
+    contractId: text("contract_id")
+      .notNull()
+      .references(() => contracts.id),
+    buyerId: text("buyer_id")
+      .notNull()
+      .references(() => buyers.id),
+    position: integer("position").notNull(), // 2, 3, …: the main buyer is 1
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.contractId, t.buyerId] }), index("contract_buyers_buyer_idx").on(t.buyerId)],
 );
 
 // ─────────────────────────── Accounting ───────────────────────────

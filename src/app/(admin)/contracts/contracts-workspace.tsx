@@ -48,6 +48,7 @@ export function ContractsWorkspace({
       match(r, show) &&
       (!q ||
         r.buyerName.toLowerCase().includes(q) ||
+        r.coBuyerNames.some((n) => n.toLowerCase().includes(q)) ||
         r.contractNo.toLowerCase().includes(q) ||
         matchesLotCode(r.lotCode, q) ||
         (r.agentName ?? "").toLowerCase().includes(q)),
@@ -117,6 +118,7 @@ export function ContractsWorkspace({
                     </div>
                     <p className="mt-1 text-[0.875rem] text-ink">
                       {r.buyerName}
+                      {r.coBuyerNames.length ? <span className="text-grey"> +{r.coBuyerNames.length}</span> : null}
                       <span className="text-grey"> · Lot {r.lotCode}</span>
                     </p>
                     <div className="mt-2.5 flex items-center gap-3">
@@ -175,7 +177,10 @@ export function ContractsWorkspace({
                         <p className="mt-0.5 text-[0.75rem] text-grey">{formatDay(r.reservedOn)}</p>
                       </td>
                       <td className="px-3 py-3">
-                        <p className="text-ink">{r.buyerName}</p>
+                        <p className="text-ink" title={[r.buyerName, ...r.coBuyerNames].join(", ")}>
+                          {r.buyerName}
+                          {r.coBuyerNames.length ? <span className="text-grey"> +{r.coBuyerNames.length}</span> : null}
+                        </p>
                         <p className="mt-0.5 text-[0.75rem] text-grey">{r.agentName ?? "Direct sale"}</p>
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap text-ink tabular-nums">{r.lotCode}</td>

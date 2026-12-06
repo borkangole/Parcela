@@ -12,7 +12,7 @@ import { type AllocatedLine, describeStanding } from "@/lib/contracts";
 import { formatDayWithYear } from "@/lib/dates";
 import { formatNumber, formatPesoExact } from "@/lib/format";
 import { PAYMENT_METHOD_LABEL, penaltySoFar } from "@/lib/payments";
-import { getContract } from "@/lib/queries/contracts";
+import { buyerNames, getContract } from "@/lib/queries/contracts";
 import { requirePermission } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -111,8 +111,8 @@ async function Statement({ params }: Pick<PageProps<"/contracts/[id]/statement">
         {/* Who and what */}
         <section className="mt-6 grid grid-cols-1 gap-6 text-[0.8125rem] sm:grid-cols-2 print:grid-cols-2">
           <div>
-            <Label>Buyer</Label>
-            <p className="mt-1.5 text-[0.9375rem] font-medium">{c.buyer.fullName}</p>
+            <Label>{c.coBuyers.length ? "Buyers" : "Buyer"}</Label>
+            <p className="mt-1.5 text-[0.9375rem] font-medium">{buyerNames(c.buyer.fullName, c.coBuyers)}</p>
             {c.buyer.address ? <p className="text-grey">{c.buyer.address}</p> : null}
             {[c.buyer.phone, c.buyer.email].filter(Boolean).length ? (
               <p className="text-grey">{[c.buyer.phone, c.buyer.email].filter(Boolean).join(" · ")}</p>

@@ -3,7 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { agents, blocks, buyers, contracts, installments, lots, payments, projects, user } from "@/db/schema";
+import { agents, blocks, buyers, contractBuyers, contracts, installments, lots, payments, projects, user } from "@/db/schema";
 import {
   type AllocatedLine,
   allocate,
@@ -19,6 +19,35 @@ import { addDays, dateToDay, todayInManila } from "@/lib/dates";
 import type { ScheduleKind } from "@/lib/schedule";
 
 const cents = (s: string | number | null) => Math.round(Number(s ?? 0) * 100);
+
+export type CoBuyer = { id: string; fullName: string; phone: string | null; email: string | null; address: string | null };
+
+/** The other buyers on each contract, in the order they're named. The main buyer isn't here. */
+async function coBuyersByContract(ids: string[]) {
+  const out = new Map<string, CoBuyer[]>();
+  if (ids.length === 0) return out;
+  const rows = await db
+    .select({
+      contractId: contractBuyers.contractId,
+      id: buyers.id,
+      fullName: buyers.fullName,
+      phone: buyers.phone,
+      email: buyers.email,
+      address: buyers.address,
+    })
+    .from(contractBuyers)
+    .innerJoin(buyers, eq(buyers.id, contractBuyers.buyerId))
+    .where(inArray(contractBuyers.contractId, ids))
+    .orderBy(asc(contractBuyers.position));
+  for (const { contractId, ...b } of rows) out.set(contractId, [...(out.get(contractId) ?? []), b]);
+  return out;
+}
+
+/** Everyone on a contract, for headings and receipts: "Maria Cuenca and Angelo Cuenca". */
+export function buyerNames(main: string, others: { fullName: string }[]): string {
+  const all = [main, ...others.map((o) => o.fullName)];
+  return all.length <= 2 ? all.join(" and ") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
+}
 
 /** Verified, non-voided payments per contract, in centavos. Only these count. */
 async function paidByContract(ids: string[]) {
@@ -63,7 +92,8 @@ export type ContractRow = {
   contractNo: string;
   status: ContractStatus;
   buyerId: string;
-  buyerName: string;
+  buyerName: string; // the main buyer
+  coBuyerNames: string[]; // anyone else named on the contract
   buyerPhone: string | null;
   lotCode: string;
   agentId: string | null;
@@ -111,7 +141,12 @@ export async function getContracts(filter: { projectIds?: string[] } = {}): Prom
     .orderBy(desc(contracts.reservedAt));
 
   const ids = rows.map((r) => r.id);
-  const [paid, pending, lines] = await Promise.all([paidByContract(ids), pendingByContract(ids), linesByContract(ids)]);
+  const [paid, pending, lines, co] = await Promise.all([
+    paidByContract(ids),
+    pendingByContract(ids),
+    linesByContract(ids),
+    coBuyersByContract(ids),
+  ]);
   const today = todayInManila();
 
   return rows.map((r) => {
@@ -125,6 +160,7 @@ export async function getContracts(filter: { projectIds?: string[] } = {}): Prom
       status: r.status,
       buyerId: r.buyerId,
       buyerName: r.buyerName,
+      coBuyerNames: (co.get(r.id) ?? []).map((b) => b.fullName),
       buyerPhone: r.buyerPhone,
       lotCode: r.lotCode,
       agentId: r.agentId,
@@ -167,11 +203,12 @@ export async function getContract(id: string) {
     .where(eq(contracts.id, id));
   if (!row) return null;
 
-  const [paid, pending, lines, paymentRows] = await Promise.all([
+  const [paid, pending, lines, paymentRows, co] = await Promise.all([
     paidByContract([id]),
     pendingByContract([id]),
     linesByContract([id]),
     getPayments({ contractId: id }),
+    coBuyersByContract([id]),
   ]);
   const today = todayInManila();
   const schedule: AllocatedLine[] = allocate(labelLines(lines.get(id) ?? []), paid.get(id) ?? 0, today);
@@ -209,6 +246,7 @@ export async function getContract(id: string) {
       email: row.buyer.email,
       address: row.buyer.address,
     },
+    coBuyers: co.get(id) ?? [],
     lot: { id: row.lot.id, code: row.lot.code, block: row.block, area: Number(row.lot.area) },
     site: row.site,
     agent: row.agent ? { id: row.agent.id, fullName: row.agent.fullName } : null,
@@ -254,6 +292,9 @@ export async function getBuyers(): Promise<BuyerRow[]> {
     .from(contracts)
     .innerJoin(lots, eq(lots.id, contracts.lotId))
     .orderBy(desc(contracts.reservedAt));
+  const named = await db.select({ buyerId: contractBuyers.buyerId, contractId: contractBuyers.contractId }).from(contractBuyers);
+  const isOn = (buyerId: string, d: (typeof deals)[number]) =>
+    d.buyerId === buyerId || named.some((n) => n.buyerId === buyerId && n.contractId === d.id);
   return rows.map((b) => ({
     id: b.id,
     fullName: b.fullName,
@@ -262,7 +303,7 @@ export async function getBuyers(): Promise<BuyerRow[]> {
     address: b.address,
     notes: b.notes,
     contracts: deals
-      .filter((d) => d.buyerId === b.id)
+      .filter((d) => isOn(b.id, d))
       .map((d) => ({ id: d.id, contractNo: d.contractNo, lotCode: d.lotCode, status: d.status })),
     createdAt: b.createdAt.toISOString(),
   }));

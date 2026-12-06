@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { dateToDay, formatDayWithYear } from "@/lib/dates";
 import { formatPesoExact } from "@/lib/format";
 import { PAYMENT_METHOD_LABEL } from "@/lib/payments";
-import { getContract, getPaymentContractId } from "@/lib/queries/contracts";
+import { buyerNames, getContract, getPaymentContractId } from "@/lib/queries/contracts";
 import { type AppliedLine, appliedTo, pesosInWords } from "@/lib/receipt";
 import { requirePermission } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -165,7 +165,7 @@ function Copy({ c, p, applied, balanceAfter, printedOn, printedBy, label }: Copy
       {/* Received from … the sum of … for … */}
       <dl className="mt-4 grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-[0.8125rem]">
         <dt className="text-grey">Received from</dt>
-        <dd className="text-[0.9375rem] font-medium">{c.buyer.fullName}</dd>
+        <dd className="text-[0.9375rem] font-medium">{buyerNames(c.buyer.fullName, c.coBuyers)}</dd>
 
         <dt className="text-grey">The sum of</dt>
         <dd>

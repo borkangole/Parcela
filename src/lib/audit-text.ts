@@ -25,7 +25,9 @@ export function describeContractEvent(e: AuditEntry): string {
   const after = e.after ?? {};
   switch (e.action) {
     case "contract.created":
-      return `Reserved Lot ${s(after.lot)} at ${peso(after.price)} (${peso(after.total)} in all)`;
+      return `Reserved Lot ${s(after.lot)} at ${peso(after.price)} (${peso(after.total)} in all)${
+        after.buyers ? `, ${s(after.buyers)} buyers` : ""
+      }`;
     case "contract.extended":
       return `Reservation extended to ${formatDay(s(after.until))}`;
     case "contract.cancelled":
@@ -40,6 +42,10 @@ export function describeContractEvent(e: AuditEntry): string {
         : after.status === "COMPLETED"
           ? "Fully paid"
           : "Back to reserved: the down payment is no longer complete";
+    case "contract.buyer_added":
+      return `${s(after.name)} added as a buyer`;
+    case "contract.buyer_removed":
+      return `${s((e.before ?? {}).name)} taken off as a buyer`;
     case "payment.recorded":
       return `Payment recorded: ${peso(after.amount)}, receipt ${s(after.receiptNo)}`;
     case "payment.recorded_verified":

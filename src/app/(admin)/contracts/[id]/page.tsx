@@ -15,13 +15,14 @@ import { describeFollowUp, formatDay } from "@/lib/dates";
 import { formatDateTime, formatNumber, formatPesoExact } from "@/lib/format";
 import { penaltySoFar } from "@/lib/payments";
 import { can } from "@/lib/permissions";
-import { getContract, suggestReceiptNo } from "@/lib/queries/contracts";
+import { buyerNames, getBuyers, getContract, suggestReceiptNo } from "@/lib/queries/contracts";
 import { COMMISSION_STATUS_LABEL } from "@/lib/commissions";
 import { getCommissions } from "@/lib/queries/commissions";
 import { getAuditEvents } from "@/lib/queries/people";
 import { requirePermission } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { CancelContract, ExtendReservation, TaxSplit } from "./contract-actions";
+import { ContractBuyers } from "./contract-buyers";
 import { ContractPayments } from "./contract-payments";
 import { ScheduleFold } from "./schedule-fold";
 
@@ -43,11 +44,14 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const c = await getContract(id);
   if (!c) notFound();
-  const [events, suggestedReceipt, [commission]] = await Promise.all([
+  const [events, suggestedReceipt, [commission], allBuyers] = await Promise.all([
     getAuditEvents("contract", [c.id]),
     suggestReceiptNo(),
     c.agent ? getCommissions({ contractId: c.id }) : Promise.resolve([]),
+    // For adding someone already in Parcela as another buyer.
+    c.status !== "CANCELLED" ? getBuyers() : Promise.resolve([]),
   ]);
+  const buyerChoices = allBuyers.map((b) => ({ id: b.id, fullName: b.fullName, phone: b.phone }));
 
   const total = c.schedule.reduce((s, l) => s + l.amount, 0);
   const late = c.schedule.filter((l) => l.state === "LATE").reduce((s, l) => s + l.amount - l.paid, 0);
@@ -83,7 +87,7 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
             / {c.contractNo}
           </p>
           <h1 className="mt-2 text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-ink">
-            Lot {c.lot.code} · {c.buyer.fullName}
+            Lot {c.lot.code} · {buyerNames(c.buyer.fullName, c.coBuyers)}
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.875rem] text-grey">
             <ContractStatusBadge status={c.status} />
@@ -242,22 +246,14 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
 
         {/* Side: people, terms, actions */}
         <div className="space-y-6 max-md:order-3">
-          <Card title="Buyer" link={{ href: "/buyers", label: "Buyers" }}>
-            <p className="font-medium text-ink">{c.buyer.fullName}</p>
-            <dl className="mt-2 space-y-1 text-[0.8125rem]">
-              {c.buyer.phone && phone ? (
-                <div className="flex justify-between gap-4">
-                  <dt className="text-grey">Phone</dt>
-                  <dd className="text-right tabular-nums">
-                    <a href={`tel:${phone}`} className="text-ink underline-offset-4 hover:underline">
-                      {c.buyer.phone}
-                    </a>
-                  </dd>
-                </div>
-              ) : null}
-              {c.buyer.email ? <Pair k="Email" v={c.buyer.email} /> : null}
-              {c.buyer.address ? <Pair k="Address" v={c.buyer.address} /> : null}
-            </dl>
+          <Card title={c.coBuyers.length ? "Buyers" : "Buyer"} link={{ href: "/buyers", label: "Buyers" }}>
+            <ContractBuyers
+              contractId={c.id}
+              main={c.buyer}
+              others={c.coBuyers}
+              choices={buyerChoices}
+              canEdit={open && can(user.role, { contract: ["create"] })}
+            />
           </Card>
 
           <Card title="Lot and agent" link={{ href: `/lots?lot=${encodeURIComponent(c.lot.code)}`, label: "On the map" }}>
@@ -297,12 +293,14 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
 
           <Card title="Terms">
             <dl className="space-y-1 text-[0.8125rem]">
-              <Pair k="Reservation fee" v={peso(c.reservationFee)} />
+              <Pair k="Reservation fee" v={c.reservationFee ? peso(c.reservationFee) : "None"} />
               <Pair
                 k="Down payment"
                 v={`${peso(c.downPayment)}${c.downPaymentMonths > 1 ? ` over ${c.downPaymentMonths} months` : ""}`}
               />
-              <Pair k="" v={c.reservationInDownPayment ? "Includes the reservation fee" : "On top of the reservation fee"} />
+              {c.reservationFee ? (
+                <Pair k="" v={c.reservationInDownPayment ? "Includes the reservation fee" : "On top of the reservation fee"} />
+              ) : null}
               <Pair
                 k="Balance"
                 v={c.termMonths ? `${c.termMonths} months, ${peso(c.monthly)} a month` : "In one payment"}

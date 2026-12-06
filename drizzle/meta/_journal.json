@@ -85,6 +85,13 @@
       "when": 1796137218735,
       "tag": "0011_user_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796557413478,
+      "tag": "0012_contract_buyers",
+      "breakpoints": true
     }
   ]
 }
