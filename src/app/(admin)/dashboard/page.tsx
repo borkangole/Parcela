@@ -22,6 +22,7 @@ import {
   getProjectLots,
 } from "@/lib/queries/dashboard";
 import { cn } from "@/lib/utils";
+import { MoneyRow } from "./money";
 
 export const metadata: Metadata = { title: "Dashboard | Parcela" };
 
@@ -73,7 +74,6 @@ async function Dashboard() {
   const soldShare = total ? Math.round((sold / total) * 100) : 0;
   const salesYear = trend.reduce((n, m) => n + m.sales, 0);
   const collectedYear = trend.reduce((n, m) => n + m.collected, 0);
-  const collectedShare = ledger.contractSales ? Math.round((ledger.collected / ledger.contractSales) * 100) : 0;
   const several = inventories.length > 1;
 
   // On a phone what needs doing comes right after the money; charts and the map come last.
@@ -84,23 +84,10 @@ async function Dashboard() {
         {several ? ` in ${inventories.length} subdivisions: ${inventories.map((i) => i.project.name).join(" and ")}` : ""}
       </PageTitle>
 
-      {/* Row 1: the money ledger (pulled up so the title's margin and the gap don't add up) */}
-      <section aria-label="Money" className="-mt-6 grid grid-cols-2 overflow-hidden rounded-lg border border-border/80 bg-card lg:grid-cols-4">
-        <Figure label="Contract sales" value={formatPeso(ledger.contractSales)}>
-          {ledger.contracts === 0 ? "No contracts yet" : `${ledger.contracts} active ${ledger.contracts === 1 ? "contract" : "contracts"}`}
-        </Figure>
-        <Figure label="Collected" value={formatPeso(ledger.collected)}>
-          {ledger.contractSales ? `${collectedShare}% of contract sales` : "Verified payments only"}
-        </Figure>
-        <Figure label="Outstanding" value={formatPeso(ledger.outstanding)}>
-          Still owed by buyers
-        </Figure>
-        <Figure label="Past due" value={formatPeso(ledger.pastDue)} alert={ledger.pastDue > 0}>
-          {ledger.pastDueAccounts === 0
-            ? "Every account is up to date"
-            : `${ledger.pastDueAccounts} ${ledger.pastDueAccounts === 1 ? "account" : "accounts"} behind`}
-        </Figure>
-      </section>
+      {/* Row 1: the money, collected first (pulled up so the title's margin and the gap don't add up) */}
+      <div className="-mt-6">
+        <MoneyRow ledger={ledger} trend={trend} />
+      </div>
 
       {/* Row 2: sales and collections over the year */}
       <div className="grid grid-cols-1 gap-6 max-lg:order-2 lg:grid-cols-2">
@@ -365,33 +352,6 @@ function Panel({
   );
 }
 
-function Figure({
-  label,
-  value,
-  alert,
-  children,
-}: {
-  label: string;
-  value: string;
-  alert?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="min-w-0 border-border/80 p-4 max-lg:nth-[-n+2]:border-b max-lg:nth-[odd]:border-r sm:p-6 lg:not-last:border-r">
-      <p className="font-mono text-[0.625rem] tracking-[0.16em] text-grey uppercase sm:text-[0.6875rem]">{label}</p>
-      <p
-        className={cn(
-          "mt-2 text-[1.1875rem] leading-none font-semibold tracking-[-0.02em] tabular-nums sm:mt-3 sm:text-[1.625rem]",
-          alert ? "text-cherry" : "text-ink",
-        )}
-      >
-        {value}
-      </p>
-      <p className={cn("mt-2 text-[0.75rem] sm:text-[0.8125rem]", alert ? "text-cherry" : "text-grey")}>{children}</p>
-    </div>
-  );
-}
-
 function PanelLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
     <Link
@@ -415,11 +375,18 @@ function DashboardSkeleton() {
         <Skeleton className="h-3 w-24" />
         <Skeleton className="h-8 w-64" />
       </div>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <Skeleton className="h-[17rem] rounded-lg" />
+        <div className="grid gap-4 sm:grid-cols-3 xl:grid-cols-1">
+          <Skeleton className="h-[5.25rem] rounded-lg" />
+          <Skeleton className="h-[5.25rem] rounded-lg" />
+          <Skeleton className="h-[5.25rem] rounded-lg" />
+        </div>
+      </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Skeleton className="h-[22rem] rounded-lg" />
         <Skeleton className="h-[22rem] rounded-lg" />
       </div>
-      <Skeleton className="h-[8.125rem] rounded-lg" />
     </div>
   );
 }
