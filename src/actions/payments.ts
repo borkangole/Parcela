@@ -4,7 +4,7 @@
 //
 // A recorded payment doesn't count until it's verified (someone checked the money really
 // arrived). Verifying or voiding can move the contract along or back:
-//   down payment fully covered → contract "Paying", lot Sold
+//   reservation fee and first down payment covered → contract "Paying", lot Sold
 //   everything covered         → contract "Fully paid"
 // Payments are never deleted, only voided with a reason.
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
@@ -12,7 +12,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { auditLogs, contracts, installments, lots, payments } from "@/db/schema";
-import { dayToDate, todayInManila } from "@/lib/dates";
+import { amountToStart, statusFromPaid } from "@/lib/contracts";
+import { dateToDay, dayToDate, todayInManila } from "@/lib/dates";
 import { syncCommission } from "@/lib/commission-sync";
 import { brokeUniqueRule } from "@/lib/db-errors";
 import { toCentavos } from "@/lib/money";
@@ -38,16 +39,14 @@ async function syncContract(tx: Tx, contractId: string, actorId: string) {
 
   const lines = await tx.select().from(installments).where(eq(installments.contractId, contractId));
   const total = lines.reduce((s, l) => s + cents(l.amountDue), 0);
-  const upfront = lines
-    .filter((l) => l.kind === "RESERVATION" || l.kind === "DOWN_PAYMENT")
-    .reduce((s, l) => s + cents(l.amountDue), 0);
+  const toStart = amountToStart(lines.map((l) => ({ kind: l.kind, dueOn: dateToDay(l.dueDate), amount: cents(l.amountDue) })));
   const [{ paid }] = await tx
     .select({ paid: sql<string>`coalesce(sum(${payments.amount}), 0)` })
     .from(payments)
     .where(and(eq(payments.contractId, contractId), isNotNull(payments.verifiedAt), isNull(payments.voidedAt)));
   const paidC = cents(paid);
 
-  const status = paidC >= total && total > 0 ? "COMPLETED" : paidC >= upfront && paidC > 0 ? "ACTIVE" : "RESERVED";
+  const status = statusFromPaid(paidC, total, toStart);
   if (status === c.status) return null;
 
   await tx.update(contracts).set({ status }).where(eq(contracts.id, contractId));
@@ -77,11 +76,11 @@ async function syncContract(tx: Tx, contractId: string, actorId: string) {
 
 const statusNote = (s: string | null) =>
   s === "ACTIVE"
-    ? " The down payment is complete: the lot is now Sold."
+    ? " The down payment has started: the contract is Paying and the lot is Sold."
     : s === "COMPLETED"
       ? " That's everything: the contract is fully paid."
       : s === "RESERVED"
-        ? " The down payment is no longer complete, so the lot is back to Reserved."
+        ? " The first down payment is no longer covered, so the lot is back to Reserved."
         : "";
 
 // ─────────────────────────── Record ───────────────────────────

@@ -15,7 +15,8 @@ import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { PLANS } from "../data/projects";
 import { syncCommission } from "../lib/commission-sync";
 import { withDefaults } from "../lib/contract-defaults";
-import { addDays, dayToDate, daysBetween, todayInManila } from "../lib/dates";
+import { amountToStart, statusFromPaid } from "../lib/contracts";
+import { addDays, dateToDay, dayToDate, daysBetween, todayInManila } from "../lib/dates";
 import { addMonths, buildSchedule } from "../lib/schedule";
 import { db } from "./index";
 import {
@@ -84,7 +85,12 @@ const AGENTS: DemoAgent[] = [
 const RATE: Record<string, number> = { "costa-preciosa": 320000, consolacion: 285000 }; // centavos per sq.m.
 
 // Sales: [subdivision, lot, reserved on, plan, agent, what happened]
-type Plan = "term" | "cash" | "dp3";
+// term: the standard down payment (6 months) then monthly; year: the down payment over 1 year;
+// cash: the down payment at once, then the balance in one payment.
+type Plan = "term" | "cash" | "year";
+// Reservations an admin let hold longer than the standard 15 days (30 at most).
+const HELD_LONGER: Record<string, number> = { "CN-61": 25 };
+
 type Scenario = "ok" | "missed1" | "missed2" | "default" | "reserved" | "cancelled" | "unverified";
 const SALES: [string, string, string, Plan, number, Scenario][] = [
   ["costa-preciosa", "466-A", "2025-12-06", "term", 0, "ok"],
@@ -93,21 +99,21 @@ const SALES: [string, string, string, Plan, number, Scenario][] = [
   ["costa-preciosa", "466-G", "2026-02-02", "term", 0, "ok"],
   ["costa-preciosa", "466-J", "2026-02-21", "term", 3, "default"],
   ["costa-preciosa", "466-K", "2026-03-14", "term", 1, "ok"],
-  ["costa-preciosa", "466-M", "2026-03-29", "dp3", 4, "cancelled"],
+  ["costa-preciosa", "466-M", "2026-03-29", "year", 4, "cancelled"],
   ["costa-preciosa", "466-MM", "2026-04-18", "term", 2, "ok"],
   ["costa-preciosa", "466-LL", "2026-05-09", "cash", 0, "ok"],
   ["costa-preciosa", "466-AA", "2026-06-13", "term", 1, "ok"],
-  ["costa-preciosa", "466-BB", "2026-07-04", "dp3", 2, "ok"],
+  ["costa-preciosa", "466-BB", "2026-07-04", "year", 2, "ok"],
   ["costa-preciosa", "466-U", "2026-08-22", "term", 0, "unverified"],
   ["costa-preciosa", "466-Z", "2026-10-03", "term", 3, "ok"],
-  ["costa-preciosa", "466-CC", "2026-11-12", "term", 1, "reserved"],
+  ["costa-preciosa", "466-CC", "2026-11-18", "term", 1, "reserved"],
   ["consolacion", "CN-03", "2026-01-24", "term", 2, "ok"],
   ["consolacion", "CN-05", "2026-03-07", "term", 0, "ok"],
   ["consolacion", "CN-09", "2026-04-25", "term", 4, "ok"],
   ["consolacion", "CN-14", "2026-05-23", "term", 1, "missed2"],
   ["consolacion", "CN-20", "2026-06-27", "cash", 2, "ok"],
   ["consolacion", "CN-22", "2026-07-18", "term", 0, "ok"],
-  ["consolacion", "CN-31", "2026-08-08", "dp3", 2, "ok"],
+  ["consolacion", "CN-31", "2026-08-08", "year", 2, "ok"],
   ["consolacion", "CN-38", "2026-09-12", "term", 1, "ok"],
   ["consolacion", "CN-44", "2026-09-26", "term", 2, "missed1"],
   ["consolacion", "CN-52", "2026-10-17", "term", 0, "ok"],
@@ -197,8 +203,11 @@ async function main() {
     const price = Math.round(Number(lot.totalPrice) * 100);
     const reservationFee = Math.round(std.reservationFee * 100);
     const downPayment = Math.max(Math.round((price * std.downPaymentPercent) / 100), reservationFee);
-    const downPaymentFirstDue = addDays(reservedOn, 30);
-    const downPaymentMonths = plan === "dp3" ? 3 : std.downPaymentMonths;
+    // The reservation holds the lot for the standard days (15), then the down payment is due.
+    // One sale shows an admin giving a longer hold.
+    const holdDays = HELD_LONGER[code] ?? std.reservationDays;
+    const downPaymentFirstDue = addDays(reservedOn, holdDays);
+    const downPaymentMonths = plan === "year" ? 12 : plan === "cash" ? 1 : std.downPaymentMonths;
     const termMonths = plan === "cash" ? 0 : std.termMonths;
     const terms = {
       price,
@@ -210,7 +219,7 @@ async function main() {
       interestRate: std.interestRate,
       reservedOn,
       downPaymentFirstDue,
-      balanceFirstDue: plan === "cash" ? addDays(reservedOn, 60) : addMonths(downPaymentFirstDue, downPaymentMonths),
+      balanceFirstDue: addMonths(downPaymentFirstDue, downPaymentMonths),
     };
     const schedule = buildSchedule(terms);
     const prefix = PLANS.find((p) => p.slug === slug)!.contractPrefix;
@@ -246,7 +255,7 @@ async function main() {
         penaltyRate: std.penaltyRate.toFixed(2),
         monthlyAmortization: peso(schedule.monthly),
         reservedAt: dayToDate(reservedOn),
-        reservationExpiresAt: dayToDate(addDays(reservedOn, 30)),
+        reservationExpiresAt: dayToDate(downPaymentFirstDue),
         startDate: dayToDate(terms.balanceFirstDue),
         cgtPaidBy: std.cgtPaidBy,
         dstPaidBy: std.dstPaidBy,
@@ -283,7 +292,13 @@ async function main() {
     // Payments: every amount due by today, paid close to its due date, except what this sale misses.
     const due = schedule.lines.filter((l) => l.dueOn < TODAY);
     const skip = { missed1: 1, missed2: 2, default: 3 }[scenario as string] ?? 0;
-    const payable = scenario === "reserved" ? [] : scenario === "cancelled" ? [] : due.slice(0, Math.max(due.length - skip, 0));
+    // A reservation still on hold has paid only its reservation fee.
+    const payable =
+      scenario === "reserved"
+        ? due.filter((l) => l.kind === "RESERVATION")
+        : scenario === "cancelled"
+          ? []
+          : due.slice(0, Math.max(due.length - skip, 0));
     for (const [k, l] of payable.entries()) {
       const paidOn = addDays(l.dueOn, Math.floor(rnd() * 6) - 3);
       const lastOne = k === payable.length - 1;
@@ -339,13 +354,12 @@ async function main() {
     const lines = await db.select().from(installments).where(eq(installments.contractId, id));
     const cents = (x: string) => Math.round(Number(x) * 100);
     const total = lines.reduce((s, l) => s + cents(l.amountDue), 0);
-    const upfront = lines.filter((l) => l.kind === "RESERVATION" || l.kind === "DOWN_PAYMENT").reduce((s, l) => s + cents(l.amountDue), 0);
+    const toStart = amountToStart(lines.map((l) => ({ kind: l.kind, dueOn: dateToDay(l.dueDate), amount: cents(l.amountDue) })));
     const [{ paid }] = await db
       .select({ paid: sql<string>`coalesce(sum(${payments.amount}), 0)` })
       .from(payments)
       .where(and(eq(payments.contractId, id), isNotNull(payments.verifiedAt), isNull(payments.voidedAt)));
-    let status: "RESERVED" | "ACTIVE" | "COMPLETED" | "CANCELLED" =
-      cents(paid) >= total ? "COMPLETED" : cents(paid) >= upfront && cents(paid) > 0 ? "ACTIVE" : "RESERVED";
+    let status: "RESERVED" | "ACTIVE" | "COMPLETED" | "CANCELLED" = statusFromPaid(cents(paid), total, toStart);
     if (scenario === "cancelled") status = "CANCELLED";
     const reservedOn = c.reservedAt.toISOString().slice(0, 10);
     const firstPaid = lines.find((l) => l.kind === "DOWN_PAYMENT" || l.kind === "BALANCE")?.dueDate ?? c.reservedAt;

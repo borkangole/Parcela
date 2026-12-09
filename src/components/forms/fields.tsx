@@ -39,6 +39,38 @@ export function Field({
   );
 }
 
+/** A row of quick choices under a field, like "15 days · 20 days". The picked one is dark. */
+export function Picks<T extends string | number>({
+  label,
+  options,
+  value,
+  onPick,
+}: {
+  label: string;
+  options: readonly (readonly [T, string])[];
+  value: T | null;
+  onPick: (v: T) => void;
+}) {
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button
+          key={String(v)}
+          type="button"
+          aria-pressed={v === value}
+          onClick={() => onPick(v)}
+          className={cn(
+            "h-7 rounded-md border px-2 text-[0.75rem] tabular-nums transition-colors",
+            v === value ? "border-ink bg-ink text-white" : "border-border/80 text-grey hover:border-ink/40 hover:text-ink",
+          )}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Select(props: React.ComponentProps<"select">) {
   return (
     <select

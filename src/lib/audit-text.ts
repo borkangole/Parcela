@@ -38,10 +38,10 @@ export function describeContractEvent(e: AuditEntry): string {
         .join(" · ");
     case "contract.status_changed":
       return after.status === "ACTIVE"
-        ? "Down payment complete: now paying, lot sold"
+        ? "Down payment started: now paying, lot sold"
         : after.status === "COMPLETED"
           ? "Fully paid"
-          : "Back to reserved: the down payment is no longer complete";
+          : "Back to reserved: the first down payment is no longer covered";
     case "contract.buyer_added":
       return `${s(after.name)} added as a buyer`;
     case "contract.buyer_removed":
@@ -66,7 +66,7 @@ export function describeLotEvent(e: AuditEntry): string {
   if (e.action === "lot.put_on_hold") return `Put on hold: ${s(after.reason ?? after.notes)}`;
   if (e.action === "lot.released") return "Released for sale";
   if (e.action === "lot.reserved") return `Reserved under ${s(after.contract) || "a contract"}`;
-  if (e.action === "lot.sold") return `Sold: the down payment on ${s(after.contract) || "its contract"} is complete`;
+  if (e.action === "lot.sold") return `Sold: the down payment on ${s(after.contract) || "its contract"} has started`;
   if (e.action === "lot.unsold") return `Back to reserved: a payment on ${s(after.contract) || "its contract"} was voided`;
   if (e.action === "lot.contract_cancelled") return `${s(after.contract) || "Contract"} cancelled; back on sale`;
   if (e.action !== "lot.updated") return e.action;

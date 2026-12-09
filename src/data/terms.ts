@@ -11,15 +11,24 @@ import type { ContractDefaults } from "../lib/contract-defaults";
 // - No interest: the monthly payment is the balance divided by the months.
 // - No late penalty. There's a 30-day grace period, and missing 3 monthly payments in a
 //   row is a default (the contract ends).
-// - The down payment is paid in one go, on signing. 30% is the most common; some are
-//   0% or 50%, or a fixed amount.
-// - No reservation fee is mentioned in any of them. Confirm with AAAC.
+//
+// From the meeting with AAAC (Dec 2026), which replaces what the older contracts show:
+// - A reservation costs ₱20,000 per lot and holds it for 15 days as standard. An admin can set
+//   15, 20, 25 or 30 days, never more than 30.
+// - The down payment is 20% of the price (the reservation fee counts toward it), paid monthly
+//   over 6 months or 1 year, as the buyer chooses. The first one falls due when the hold ends.
+// - Once the buyer pays that first down payment, the sale goes ahead: the contract is Paying
+//   and the lot is Sold. Missed down payments then count like missed monthly payments.
+export const MAX_RESERVATION_DAYS = 30;
+export const RESERVATION_DAY_CHOICES = [15, 20, 25, 30] as const;
+export const DOWN_PAYMENT_MONTH_CHOICES = [6, 12] as const;
+
 export const DEFAULT_TERMS = {
-  reservationFee: 0, // pesos. None in their contracts.
-  reservationDays: 7, // time to sign and pay the down payment after a lot is reserved
-  downPaymentPercent: 30, // of the price
+  reservationFee: 20000, // pesos, per lot
+  reservationDays: 15, // how long a reservation holds the lot; the down payment is due then
+  downPaymentPercent: 20, // of the price
   reservationInDownPayment: true, // a reservation fee, if any, counts toward the down payment
-  downPaymentMonths: 1, // 1 = in one payment, on signing
+  downPaymentMonths: 6, // monthly payments; the buyer may take 12. 1 = in one payment
   termMonths: 24, // monthly payments for the balance; 0 = balance in one payment
   interestRate: 0, // % per year on the balance
   penaltyRate: 0, // % per month on late amounts
@@ -32,11 +41,11 @@ export const DEFAULT_TERMS = {
 
 // Where a subdivision's contracts differ from the above. Keyed by the plan's slug.
 export const PROJECT_TERMS: Record<string, Partial<ContractDefaults>> = {
-  // Costa Preciosa: 30% down, 12 or 24 months; the buyer pays every tax and fee.
+  // Costa Preciosa: the buyer pays every tax and fee.
   "costa-preciosa": {},
   // Consolacion: the seller pays capital gains tax and documentary stamp tax (and the
   // subdivision and notarial charges); the buyer pays transfer tax and registration.
-  // 30% down; most of these contracts run 12 months.
+  // Most of these contracts run 12 months.
   consolacion: {
     termMonths: 12,
     cgtPaidBy: "SELLER",

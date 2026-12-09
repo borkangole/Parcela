@@ -15,8 +15,9 @@ import {
   emptyBuyer,
 } from "@/components/contracts/buyer-entry";
 import { Button } from "@/components/ui/button";
-import { Field, Money, Section, Select, Suffix, Toggle } from "@/components/forms/fields";
+import { Field, Money, Picks, Section, Select, Suffix, Toggle } from "@/components/forms/fields";
 import { Input } from "@/components/ui/input";
+import { DOWN_PAYMENT_MONTH_CHOICES, MAX_RESERVATION_DAYS, RESERVATION_DAY_CHOICES } from "@/data/terms";
 import type { ContractDefaults } from "@/lib/contract-defaults";
 import { TAX_PARTIES, TAX_PARTY_LABEL, TAXES, type TaxParty } from "@/lib/contracts";
 import { addDays, formatDay } from "@/lib/dates";
@@ -132,7 +133,8 @@ export function NewContractForm({
   // Dates follow the reservation day until someone sets them by hand.
   const months = Math.max(1, Math.floor(Number(dpMonths) || 1));
   const holds = holdsUntil ?? addDays(reservedOn, defaults.reservationDays);
-  const dpFirstDue = dpFirst ?? addDays(reservedOn, defaults.reservationDays);
+  // The down payment falls due when the hold ends, unless set by hand.
+  const dpFirstDue = dpFirst ?? holds;
   const balanceFirstDue = balanceFirst ?? addMonths(dpFirstDue, months);
 
   // ── The schedule, live
@@ -367,8 +369,26 @@ export function NewContractForm({
             <Field label="Reserved on" htmlFor="c-reserved">
               <Input id="c-reserved" type="date" value={reservedOn} onChange={(e) => setReservedOn(e.target.value)} className="h-9" />
             </Field>
-            <Field label="Reservation holds until" htmlFor="c-holds" note="By then the down payment should start.">
-              <Input id="c-holds" type="date" value={holds} onChange={(e) => setHoldsUntil(e.target.value)} className="h-9" />
+            <Field
+              label="Reservation holds until"
+              htmlFor="c-holds"
+              note={`The first down payment is due by then. ${MAX_RESERVATION_DAYS} days at most.`}
+            >
+              <Input
+                id="c-holds"
+                type="date"
+                value={holds}
+                min={reservedOn}
+                max={addDays(reservedOn, MAX_RESERVATION_DAYS)}
+                onChange={(e) => setHoldsUntil(e.target.value)}
+                className="h-9"
+              />
+              <Picks
+                label="Hold for"
+                options={RESERVATION_DAY_CHOICES.map((n) => [n, `${n} days`] as const)}
+                value={RESERVATION_DAY_CHOICES.find((n) => holds === addDays(reservedOn, n)) ?? null}
+                onPick={(n) => setHoldsUntil(addDays(reservedOn, n))}
+              />
             </Field>
           </div>
         </Section>
@@ -404,10 +424,26 @@ export function NewContractForm({
                 <Money id="c-dp" value={dpValue} onChange={setDpValue} />
               )}
             </Field>
-            <Field label="Paid over" htmlFor="c-dpm" note={months === 1 ? "In one payment" : `${months} monthly payments`}>
+            <Field
+              label="Paid over"
+              htmlFor="c-dpm"
+              note={
+                months === 1
+                  ? "In one payment"
+                  : schedule
+                    ? `${months} × ${peso(schedule.lines.find((l) => l.kind === "DOWN_PAYMENT")?.amount ?? 0)} a month`
+                    : `${months} monthly payments`
+              }
+            >
               <Suffix id="c-dpm" value={dpMonths} onChange={setDpMonths} suffix="months" />
+              <Picks
+                label="Down payment over"
+                options={DOWN_PAYMENT_MONTH_CHOICES.map((n) => [n, n === 12 ? "1 year" : `${n} months`] as const)}
+                value={DOWN_PAYMENT_MONTH_CHOICES.find((n) => n === Number(dpMonths)) ?? null}
+                onPick={(n) => setDpMonths(String(n))}
+              />
             </Field>
-            <Field label="First due" htmlFor="c-dpf">
+            <Field label="First due" htmlFor="c-dpf" note="Paid, the sale goes ahead: the lot is Sold.">
               <Input id="c-dpf" type="date" value={dpFirstDue} onChange={(e) => setDpFirst(e.target.value)} className="h-9" />
             </Field>
           </div>

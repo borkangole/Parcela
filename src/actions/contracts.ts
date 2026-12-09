@@ -8,8 +8,9 @@ import { z } from "zod";
 import { db } from "@/db";
 import { agents, auditLogs, buyers, contractBuyers, contracts, inquiries, installments, lots, projects } from "@/db/schema";
 import { planFor } from "@/data/projects";
+import { MAX_RESERVATION_DAYS } from "@/data/terms";
 import { TAX_PARTIES } from "@/lib/contracts";
-import { dayToDate, todayInManila } from "@/lib/dates";
+import { addDays, dateToDay, dayToDate, formatDay, todayInManila } from "@/lib/dates";
 import { syncCommission } from "@/lib/commission-sync";
 import { brokeUniqueRule } from "@/lib/db-errors";
 import { isOpen } from "@/lib/inquiries";
@@ -113,6 +114,12 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
   const problem = checkTerms(terms);
   if (problem) return { ok: false, error: problem };
   if (d.reservationExpiresOn < d.reservedOn) return { ok: false, error: "The reservation can't end before it starts." };
+  if (d.reservationExpiresOn > addDays(d.reservedOn, MAX_RESERVATION_DAYS)) {
+    return {
+      ok: false,
+      error: `A reservation holds a lot for ${MAX_RESERVATION_DAYS} days at most. Pick ${formatDay(addDays(d.reservedOn, MAX_RESERVATION_DAYS))} or earlier.`,
+    };
+  }
   const people = [d.buyer, ...d.coBuyers];
   for (const [i, b] of people.entries()) {
     const problem = buyerProblem(b, i === 0 ? "the buyer" : `buyer ${i + 1}`);
@@ -287,6 +294,13 @@ export async function extendReservation(raw: unknown): Promise<ContractResult> {
   const [c] = await db.select().from(contracts).where(eq(contracts.id, id));
   if (!c) return { ok: false, error: "That contract no longer exists." };
   if (c.status !== "RESERVED") return { ok: false, error: "Only a reservation can be extended." };
+  const latest = addDays(dateToDay(c.reservedAt), MAX_RESERVATION_DAYS);
+  if (until > latest) {
+    return {
+      ok: false,
+      error: `A reservation holds a lot for ${MAX_RESERVATION_DAYS} days at most, so ${formatDay(latest)} is the latest date.`,
+    };
+  }
 
   await db.transaction(async (tx) => {
     await tx.update(contracts).set({ reservationExpiresAt: dayToDate(until) }).where(eq(contracts.id, id));

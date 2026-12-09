@@ -319,7 +319,7 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
             <Card title="Actions">
               <div className="space-y-5">
                 {c.status === "RESERVED" ? (
-                  <ExtendReservation id={c.id} current={c.reservationExpiresOn} today={c.today} />
+                  <ExtendReservation id={c.id} reservedOn={c.reservedOn} current={c.reservationExpiresOn} today={c.today} />
                 ) : null}
                 {c.status !== "COMPLETED" ? <CancelContract id={c.id} lotCode={c.lot.code} paid={c.paid} /> : null}
               </div>

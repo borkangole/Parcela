@@ -14,6 +14,22 @@ export const CONTRACT_STATUS_LABEL: Record<ContractStatus, string> = {
   CANCELLED: "Cancelled",
 };
 
+/**
+ * How much a buyer must have paid for the sale to go ahead (Reserved → Paying, lot Sold): the
+ * reservation fee and the first down payment. The rest of the down payment is paid monthly
+ * after that, like the balance. With no down payment lines, the reservation fee alone.
+ */
+export function amountToStart(lines: { kind: ScheduleKind; dueOn: string; amount: number }[]): number {
+  const fee = lines.filter((l) => l.kind === "RESERVATION").reduce((s, l) => s + l.amount, 0);
+  const firstDown = [...lines].filter((l) => l.kind === "DOWN_PAYMENT").sort((a, b) => a.dueOn.localeCompare(b.dueOn))[0];
+  return fee + (firstDown?.amount ?? 0);
+}
+
+/** The status a contract's verified payments put it in (a cancelled one stays cancelled). */
+export function statusFromPaid(paid: number, total: number, toStart: number): "RESERVED" | "ACTIVE" | "COMPLETED" {
+  return paid >= total && total > 0 ? "COMPLETED" : paid >= toStart && paid > 0 ? "ACTIVE" : "RESERVED";
+}
+
 export const TAX_PARTIES = ["SELLER", "BUYER", "SHARED"] as const;
 export type TaxParty = (typeof TAX_PARTIES)[number];
 export const TAX_PARTY_LABEL: Record<TaxParty, string> = { SELLER: "Seller", BUYER: "Buyer", SHARED: "Shared" };

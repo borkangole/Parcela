@@ -32,7 +32,7 @@ async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "search
   return (
     <div className="dash-enter">
       <PageTitle eyebrow="Sales" title="Contracts">
-        {open.length} open · {reserved} {reserved === 1 ? "reservation" : "reservations"} waiting on a down payment
+        {open.length} open · {reserved} {reserved === 1 ? "reservation" : "reservations"} waiting on the first down payment
       </PageTitle>
       <ContractsWorkspace contracts={rows} today={todayInManila()} initialShow={initialShow} />
     </div>

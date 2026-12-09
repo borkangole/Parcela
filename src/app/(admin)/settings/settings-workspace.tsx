@@ -7,7 +7,7 @@ import { useState, useTransition } from "react";
 import { type SettingsResult, updateContractDefaults, updateProjectDetails } from "@/actions/settings";
 import { ChangePasswordForm } from "@/components/account/change-password-form";
 import { SubdivisionPicker, type SubdivisionOption } from "@/components/account/subdivision-picker";
-import { Field, Money, Suffix, Toggle } from "@/components/forms/fields";
+import { Field, Money, Picks, Suffix, Toggle } from "@/components/forms/fields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,6 +21,7 @@ import type { CommissionRule } from "@/lib/queries/commissions";
 import type { ProjectSettings } from "@/lib/queries/settings";
 import { addMonths, buildSchedule, checkTerms } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
+import { DOWN_PAYMENT_MONTH_CHOICES, MAX_RESERVATION_DAYS, RESERVATION_DAY_CHOICES } from "@/data/terms";
 
 const peso = (c: number) => formatPesoExact(c / 100);
 const EXAMPLE_PRICE = 100_000_000; // ₱1,000,000 in centavos, for the worked example
@@ -214,8 +215,18 @@ function TermsCard({
               <Field label="Reservation fee" htmlFor="t-rf">
                 <Money id="t-rf" value={form.reservationFee} onChange={set("reservationFee")} />
               </Field>
-              <Field label="Holds the lot for" htmlFor="t-days" note="Then the down payment is due.">
+              <Field
+                label="Holds the lot for"
+                htmlFor="t-days"
+                note={`Then the first down payment is due. ${MAX_RESERVATION_DAYS} days at most.`}
+              >
                 <Suffix id="t-days" value={form.reservationDays} onChange={set("reservationDays")} suffix="days" />
+                <Picks
+                  label="Holds the lot for"
+                  options={RESERVATION_DAY_CHOICES.map((n) => [n, `${n} days`] as const)}
+                  value={RESERVATION_DAY_CHOICES.find((n) => form.reservationDays === String(n)) ?? null}
+                  onPick={(n) => set("reservationDays")(String(n))}
+                />
               </Field>
             </Group>
 
@@ -223,8 +234,14 @@ function TermsCard({
               <Field label="Down payment" htmlFor="t-dp">
                 <Suffix id="t-dp" value={form.downPaymentPercent} onChange={set("downPaymentPercent")} suffix="% of price" />
               </Field>
-              <Field label="Paid over" htmlFor="t-dpm" note="1 = in one payment.">
+              <Field label="Paid over" htmlFor="t-dpm" note="Monthly. The buyer picks 6 months or 1 year.">
                 <Suffix id="t-dpm" value={form.downPaymentMonths} onChange={set("downPaymentMonths")} suffix="months" />
+                <Picks
+                  label="Down payment over"
+                  options={DOWN_PAYMENT_MONTH_CHOICES.map((n) => [n, n === 12 ? "1 year" : `${n} months`] as const)}
+                  value={DOWN_PAYMENT_MONTH_CHOICES.find((n) => form.downPaymentMonths === String(n)) ?? null}
+                  onPick={(n) => set("downPaymentMonths")(String(n))}
+                />
               </Field>
               <label className="flex items-center gap-2 text-[0.8125rem] text-ink sm:col-span-2">
                 <input type="checkbox" className="size-4 accent-ink" checked={rfInDp} onChange={(e) => setRfInDp(e.target.checked)} />

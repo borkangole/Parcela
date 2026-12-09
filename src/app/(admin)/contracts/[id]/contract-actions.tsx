@@ -8,20 +8,52 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { TAX_PARTIES, TAX_PARTY_LABEL, TAXES, type TaxParty } from "@/lib/contracts";
-import { addDays } from "@/lib/dates";
+import { MAX_RESERVATION_DAYS } from "@/data/terms";
+import { addDays, formatDay } from "@/lib/dates";
 import { formatPesoExact } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-export function ExtendReservation({ id, current, today }: { id: string; current: string | null; today: string }) {
+export function ExtendReservation({
+  id,
+  reservedOn,
+  current,
+  today,
+}: {
+  id: string;
+  reservedOn: string;
+  current: string | null;
+  today: string;
+}) {
   const [pending, start] = useTransition();
   const [result, setResult] = useState<ContractResult | null>(null);
-  const [until, setUntil] = useState(addDays(current && current > today ? current : today, 14));
+  // A reservation holds a lot for 30 days at most, counted from the day it was made.
+  const latest = addDays(reservedOn, MAX_RESERVATION_DAYS);
+  const from = current && current > today ? current : today;
+  const [until, setUntil] = useState(addDays(from, 7) > latest ? latest : addDays(from, 7));
+
+  if (latest < today || (current && current >= latest)) {
+    return (
+      <p className="text-[0.8125rem] text-grey">
+        This reservation has had its {MAX_RESERVATION_DAYS} days, the most a lot can be held. Record the first down payment, or cancel it to
+        free the lot.
+      </p>
+    );
+  }
 
   return (
     <div className="space-y-2">
       <p className="text-[0.8125rem] font-medium text-ink">Extend the reservation</p>
+      <p className="text-[0.75rem] text-grey">Up to {formatDay(latest)}, {MAX_RESERVATION_DAYS} days from the reservation.</p>
       <div className="flex gap-2">
-        <Input type="date" value={until} min={today} onChange={(e) => setUntil(e.target.value)} className="h-9" aria-label="Holds until" />
+        <Input
+          type="date"
+          value={until}
+          min={today}
+          max={latest}
+          onChange={(e) => setUntil(e.target.value)}
+          className="h-9"
+          aria-label="Holds until"
+        />
         <Button
           variant="outline"
           className="h-9"
