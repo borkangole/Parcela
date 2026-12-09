@@ -6,9 +6,11 @@ import { PageTitle } from "@/components/app/page-header";
 import { PeopleSkeleton } from "@/components/people/people-skeleton";
 import { todayInManila } from "@/lib/dates";
 import { getContracts } from "@/lib/queries/contracts";
+import { getPendingReports } from "@/lib/queries/reservations";
 import { requirePermission } from "@/lib/session";
 import { getShownProjectIds } from "@/lib/project";
 import { ContractsWorkspace, type Show } from "./contracts-workspace";
+import { ReportedReservations } from "./reported-reservations";
 
 export const metadata: Metadata = { title: "Contracts | Parcela" };
 
@@ -25,7 +27,8 @@ async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "search
   // The dashboard links here with ?show=behind.
   const initialShow: Show = (await searchParams).show === "behind" ? "BEHIND" : "OPEN";
   await requirePermission({ contract: ["view"], agent: ["manage"] });
-  const rows = await getContracts({ projectIds: await getShownProjectIds() });
+  const ids = await getShownProjectIds();
+  const [rows, reports] = await Promise.all([getContracts({ projectIds: ids }), getPendingReports(ids)]);
   const open = rows.filter((r) => r.status !== "CANCELLED");
   const reserved = open.filter((r) => r.status === "RESERVED").length;
 
@@ -34,6 +37,7 @@ async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "search
       <PageTitle eyebrow="Sales" title="Contracts">
         {open.length} open · {reserved} {reserved === 1 ? "reservation" : "reservations"} waiting on the first down payment
       </PageTitle>
+      <ReportedReservations rows={reports} />
       <ContractsWorkspace contracts={rows} today={todayInManila()} initialShow={initialShow} />
     </div>
   );

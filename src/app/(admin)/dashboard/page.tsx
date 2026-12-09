@@ -14,6 +14,7 @@ import { type LotStatus } from "@/components/lots/lot-status";
 import { formatDay, todayInManila } from "@/lib/dates";
 import { getShownProjectIds, getShownProjects } from "@/lib/project";
 import { getContracts, getUpcomingDue, getWaitingPayments } from "@/lib/queries/contracts";
+import { getPendingReports } from "@/lib/queries/reservations";
 import {
   getFollowUpsDue,
   getEndingReservations,
@@ -53,7 +54,7 @@ async function Dashboard() {
       </Panel>
     );
   }
-  const [ledger, due, trend, followUps, reservations, waiting, contractRows, top] = await Promise.all([
+  const [ledger, due, trend, followUps, reservations, waiting, contractRows, top, reported] = await Promise.all([
     getLedger(ids),
     getUpcomingDue(ids, 7),
     getMonthlyTrend(ids),
@@ -62,6 +63,7 @@ async function Dashboard() {
     getWaitingPayments(ids),
     getContracts({ projectIds: ids }),
     getTopAgents(today, ids),
+    getPendingReports(ids),
   ]);
   // Missed payments in a row, from the Contract to Sell: 2 is one short of a default, 3 is one.
   const inDefault = contractRows.filter((r) => r.standing.level === "DEFAULT");
@@ -185,12 +187,30 @@ async function Dashboard() {
           ledger.pastDueAccounts === 0 &&
           followUps === 0 &&
           reservations.length === 0 &&
+          reported.length === 0 &&
           waiting.count === 0 &&
           inDefault.length === 0 &&
           atRisk.length === 0 ? (
             <Empty>Nothing needs you right now.</Empty>
           ) : (
             <ul className="divide-y divide-border/70">
+              {reported.length > 0 && (
+                <li className="flex items-start gap-3 py-3 text-[0.875rem]">
+                  <span className="mt-1.5 size-2 shrink-0 rounded-full bg-cherry" aria-hidden />
+                  <div>
+                    <p className="font-medium text-ink">
+                      <Link href="/contracts" className="underline-offset-4 hover:underline">
+                        {reported.length === 1
+                          ? `Lot ${reported[0].lotCode} reported by ${reported[0].agentName.split(" ")[0]}`
+                          : `${reported.length} reservations reported by agents`}
+                      </Link>
+                    </p>
+                    <p className="text-[0.8125rem] text-grey">
+                      {reported.length === 1 ? `${reported[0].buyerName}. ` : ""}The lot is held until you confirm it or reject it.
+                    </p>
+                  </div>
+                </li>
+              )}
               {waiting.count > 0 && (
                 <li className="flex items-start gap-3 py-3 text-[0.875rem]">
                   <span className="mt-1.5 size-2 shrink-0 rounded-full bg-ink" aria-hidden />

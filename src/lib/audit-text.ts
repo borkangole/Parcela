@@ -64,7 +64,8 @@ export function describeContractEvent(e: AuditEntry): string {
 export function describeLotEvent(e: AuditEntry): string {
   const after = e.after ?? {};
   if (e.action === "lot.put_on_hold") return `Put on hold: ${s(after.reason ?? after.notes)}`;
-  if (e.action === "lot.released") return "Released for sale";
+  if (e.action === "lot.released") return after.reason ? `Back on sale: ${s(after.reason)}` : "Released for sale";
+  if (e.action === "lot.held_for_report") return `Held for ${s(after.buyer)}, reported by ${s(after.agent)}`;
   if (e.action === "lot.reserved") return `Reserved under ${s(after.contract) || "a contract"}`;
   if (e.action === "lot.sold") return `Sold: the down payment on ${s(after.contract) || "its contract"} has started`;
   if (e.action === "lot.unsold") return `Back to reserved: a payment on ${s(after.contract) || "its contract"} was voided`;
@@ -309,6 +310,20 @@ export function describeProjectEvent(e: AuditEntry): string {
   }
 }
 
+// ─────────────────────────── Reported reservations ───────────────────────────
+
+export function describeReportEvent(e: AuditEntry): string {
+  const after = e.after ?? {};
+  if (e.action === "reservation.reported") {
+    return `Reported Lot ${s(after.lot)} for ${s(after.buyer)}: ${peso(after.amount)}, receipt ${s(after.receiptNo)}${
+      after.countsOn ? ` (counts for ${formatDay(s(after.countsOn))})` : ""
+    }`;
+  }
+  if (e.action === "reservation.confirmed") return `Confirmed: Lot ${s(after.lot)} is now ${s(after.contract)}`;
+  if (e.action === "reservation.rejected") return `Rejected Lot ${s(after.lot)}: ${s(after.reason)}`;
+  return e.action;
+}
+
 // ─────────────────────────── Everything ───────────────────────────
 
 /** Any entry, from any record. On the History page a note is labelled as one. */
@@ -333,6 +348,8 @@ export function describeAuditEvent(e: AuditEntry & { entity: string }): string {
       return describeCalendarEvent(e);
     case "project":
       return describeProjectEvent(e);
+    case "reservation_report":
+      return describeReportEvent(e);
     default:
       return e.action;
   }

@@ -6,7 +6,19 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
-import { agents, auditLogs, buyers, contractBuyers, contracts, inquiries, installments, lots, projects } from "@/db/schema";
+import {
+  agents,
+  auditLogs,
+  buyers,
+  contractBuyers,
+  contracts,
+  inquiries,
+  installments,
+  lots,
+  payments,
+  projects,
+  reservationReports,
+} from "@/db/schema";
 import { planFor } from "@/data/projects";
 import { MAX_RESERVATION_DAYS } from "@/data/terms";
 import { TAX_PARTIES } from "@/lib/contracts";
@@ -65,6 +77,8 @@ function buyerProblem(b: BuyerInput, who: string): string | null {
 const NewContract = z.object({
   lotId: z.string().min(1, "Pick a lot."),
   inquiryId: z.string().optional(),
+  // Made from a reservation an agent reported: the lot is already held for it.
+  reportId: z.string().optional(),
   agentId: z.string().optional(),
   buyer: BuyerInput,
   // The other buyers named on the contract, in order.
@@ -133,7 +147,14 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
   // Checks that need the database.
   const [lot] = await db.select().from(lots).where(eq(lots.id, d.lotId));
   if (!lot || lot.type !== "SALEABLE") return { ok: false, error: "That lot can't be sold." };
-  if (lot.status !== "AVAILABLE") return { ok: false, error: `Lot ${lot.code} isn't available any more.` };
+  let report: typeof reservationReports.$inferSelect | null = null;
+  if (d.reportId) {
+    [report] = await db.select().from(reservationReports).where(eq(reservationReports.id, d.reportId));
+    if (!report || report.status !== "PENDING") return { ok: false, error: "That reported reservation was already answered." };
+    if (report.lotId !== lot.id) return { ok: false, error: `The agent reported a different lot. Keep the reported lot, or reject the report first.` };
+  }
+  // A lot held for a report is RESERVED already; any other lot must be available.
+  if (lot.status !== (report ? "RESERVED" : "AVAILABLE")) return { ok: false, error: `Lot ${lot.code} isn't available any more.` };
   if (d.agentId) {
     const [agent] = await db.select().from(agents).where(eq(agents.id, d.agentId));
     if (!agent || !agent.active) return { ok: false, error: "Pick an active agent, or no agent for a direct sale." };
@@ -157,7 +178,7 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
       const taken = await tx
         .update(lots)
         .set({ status: "RESERVED" })
-        .where(and(eq(lots.id, lot.id), eq(lots.status, "AVAILABLE")))
+        .where(and(eq(lots.id, lot.id), eq(lots.status, report ? "RESERVED" : "AVAILABLE")))
         .returning({ id: lots.id });
       if (taken.length === 0) return null;
 
@@ -269,14 +290,61 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
           after: { status: "RESERVED", contract: contractNo },
         },
       ]);
+      // From an agent's report: it's confirmed, and the fee they collected is recorded with
+      // their receipt, waiting to be verified like any payment.
+      if (report) {
+        await tx
+          .update(reservationReports)
+          .set({ status: "CONFIRMED", contractId: contract.id, decidedById: user.id, decidedAt: new Date() })
+          .where(eq(reservationReports.id, report.id));
+        const [p] = await tx
+          .insert(payments)
+          .values({
+            contractId: contract.id,
+            receiptNo: report.receiptNo,
+            amount: report.amount,
+            method: report.method,
+            referenceNo: report.referenceNo,
+            paidAt: report.createdAt,
+            notes: report.notes ? `Collected by the agent. ${report.notes}` : "Collected by the agent.",
+            recordedById: report.reportedById,
+          })
+          .returning({ id: payments.id });
+        await tx.insert(auditLogs).values([
+          {
+            actorId: user.id,
+            action: "reservation.confirmed",
+            entity: "reservation_report",
+            entityId: report.id,
+            after: { lot: lot.code, contract: contractNo },
+          },
+          {
+            actorId: report.reportedById,
+            action: "payment.recorded",
+            entity: "contract",
+            entityId: contract.id,
+            after: { paymentId: p.id, receiptNo: report.receiptNo, amount: report.amount, method: report.method },
+          },
+        ]);
+      }
       await syncCommission(tx, contract.id, user.id);
       return { id: contract.id, contractNo };
     });
 
     if (!result) return { ok: false, error: `Lot ${lot.code} was just reserved by someone else.` };
     refresh(result.id);
-    return { ok: true, id: result.id, message: `${result.contractNo} saved. Lot ${lot.code} is reserved.` };
+    revalidatePath("/payments");
+    return {
+      ok: true,
+      id: result.id,
+      message: report
+        ? `${result.contractNo} saved. Lot ${lot.code} is reserved. The agent's receipt ${report.receiptNo} is waiting to be verified.`
+        : `${result.contractNo} saved. Lot ${lot.code} is reserved.`,
+    };
   } catch (err) {
+    if (brokeUniqueRule(err, "payments_receipt_no_unique")) {
+      return { ok: false, error: `The agent's receipt ${report?.receiptNo ?? ""} is already recorded on another payment. Check it with the agent.` };
+    }
     // The database's own guard: one open contract per lot.
     if (brokeUniqueRule(err, "contracts_one_open_per_lot")) {
       return { ok: false, error: `Lot ${lot.code} already has an open contract.` };

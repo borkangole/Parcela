@@ -33,6 +33,7 @@ import {
   lots,
   payments,
   projects,
+  reservationReports,
 } from "./schema";
 
 // The story below is written as of 29 Nov 2026 and moved forward to today.
@@ -160,6 +161,7 @@ async function main() {
   const admin = await auth.api.createUser({ body: { name: "Andrea Lim", email: "admin@gmail.com", password, role: "admin" } });
   const adminId = admin.user.id;
   const agentIds: string[] = [];
+  const userIds: (string | null)[] = [];
   for (const a of AGENTS) {
     const userId = a.login
       ? (await auth.api.createUser({ body: { name: a.fullName, email: a.email, password, role: "agent" } })).user.id
@@ -169,6 +171,7 @@ async function main() {
       .values({ fullName: a.fullName, phone: a.phone, email: a.email, userId, role: a.role })
       .returning();
     agentIds.push(row.id);
+    userIds.push(userId);
     await db.insert(agentProjects).values(
       a.sites.map((slug) => ({ agentId: row.id, projectId: projs.find((p) => p.slug === slug)!.id })),
     );
@@ -512,6 +515,58 @@ async function main() {
       place,
       createdById: adminId,
     });
+  }
+
+  // Reservations agents reported from their phones, waiting for the office: one today, and
+  // one sent last night after the 8 PM cut-off, so it counts for today.
+  const todayAt = new Date(`${TODAY}T10:30:00+08:00`);
+  const REPORTS: [number, string, string, string, string, Date, string | null][] = [
+    // [agent, lot, buyer, phone, receipt, reported at, notes]
+    [0, "466-EE", "Nora Villamor", "0917 284 5531", "AR-2291", todayAt < new Date() ? todayAt : new Date(Date.now() - 5 * 60e3), "Paid cash at the site office. Wants the corner lot."],
+    [5, "CN-23", "Jun Paredes", "0928 610 4472", "AR-3107", new Date(`${addDays(TODAY, -1)}T21:15:00+08:00`), null],
+  ];
+  for (const [agentIdx, code, buyerName, buyerPhone, receiptNo, reportedAt, notes] of REPORTS) {
+    const lot = lotByCode.get(code);
+    const reportedById = userIds[agentIdx];
+    if (!lot || lot.status !== "AVAILABLE" || !reportedById) continue;
+    const late = Number(reportedAt.toLocaleString("en-US", { timeZone: "Asia/Manila", hour: "numeric", hourCycle: "h23" })) >= 20;
+    const countsOn = late ? addDays(todayInManila(reportedAt), 1) : todayInManila(reportedAt);
+    const [r] = await db
+      .insert(reservationReports)
+      .values({
+        agentId: agentIds[agentIdx],
+        lotId: lot.id,
+        buyerName,
+        buyerPhone,
+        receiptNo,
+        amount: "20000.00",
+        method: "CASH",
+        notes,
+        reportedById,
+        countsOn,
+        createdAt: reportedAt,
+      })
+      .returning();
+    await db.update(lots).set({ status: "RESERVED" }).where(eq(lots.id, lot.id));
+    await db.insert(auditLogs).values([
+      {
+        actorId: reportedById,
+        action: "reservation.reported",
+        entity: "reservation_report",
+        entityId: r.id,
+        after: { lot: code, buyer: buyerName, receiptNo, amount: "20000.00", countsOn },
+        createdAt: reportedAt,
+      },
+      {
+        actorId: reportedById,
+        action: "lot.held_for_report",
+        entity: "lot",
+        entityId: lot.id,
+        before: { status: "AVAILABLE" },
+        after: { status: "RESERVED", agent: AGENTS[agentIdx].fullName, buyer: buyerName },
+        createdAt: reportedAt,
+      },
+    ]);
   }
 
   const contractsByStatus = (await db.execute(sql`select status, count(*)::int as n from contracts group by status order by status`)).rows;

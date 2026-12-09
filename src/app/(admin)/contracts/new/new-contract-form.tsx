@@ -15,28 +15,11 @@ import {
   emptyBuyer,
 } from "@/components/contracts/buyer-entry";
 import { Button } from "@/components/ui/button";
-import {
-  Field,
-  Money,
-  Picks,
-  Section,
-  Select,
-  Suffix,
-  Toggle,
-} from "@/components/forms/fields";
+import { Field, Money, Picks, Section, Select, Suffix, Toggle } from "@/components/forms/fields";
 import { Input } from "@/components/ui/input";
-import {
-  DOWN_PAYMENT_MONTH_CHOICES,
-  MAX_RESERVATION_DAYS,
-  RESERVATION_DAY_CHOICES,
-} from "@/data/terms";
+import { DOWN_PAYMENT_MONTH_CHOICES, MAX_RESERVATION_DAYS, RESERVATION_DAY_CHOICES } from "@/data/terms";
 import type { ContractDefaults } from "@/lib/contract-defaults";
-import {
-  TAX_PARTIES,
-  TAX_PARTY_LABEL,
-  TAXES,
-  type TaxParty,
-} from "@/lib/contracts";
+import { TAX_PARTIES, TAX_PARTY_LABEL, TAXES, type TaxParty } from "@/lib/contracts";
 import { addDays, formatDay } from "@/lib/dates";
 import { formatNumber, formatPesoExact } from "@/lib/format";
 import { toCentavos } from "@/lib/money";
@@ -66,6 +49,7 @@ export function NewContractForm({
   buyers,
   agents,
   inquiry,
+  report,
   startLotId,
   today,
   defaults: defaultsBySite,
@@ -73,18 +57,18 @@ export function NewContractForm({
   lots: LotChoice[];
   buyers: BuyerChoice[];
   /** Active agents, with the subdivisions (slugs) each works in. */
-  agents: {
+  agents: { id: string; name: string; role: "SELLING" | "LEAD"; sites: string[] }[];
+  inquiry: { id: string; clientName: string; phone: string | null; agentId: string; lotId: string | null } | null;
+  /** A reservation an agent reported: its lot, buyer, agent, day and fee start the form. */
+  report?: {
     id: string;
-    name: string;
-    role: "SELLING" | "LEAD";
-    sites: string[];
-  }[];
-  inquiry: {
-    id: string;
-    clientName: string;
-    phone: string | null;
     agentId: string;
-    lotId: string | null;
+    agentName: string;
+    buyerName: string;
+    buyerPhone: string | null;
+    countsOn: string;
+    receiptNo: string;
+    amount: number; // centavos
   } | null;
   startLotId?: string;
   today: string;
@@ -104,46 +88,35 @@ export function NewContractForm({
   const [buyerMode, setBuyerMode] = useState<"new" | "existing">("new");
   const [buyerId, setBuyerId] = useState("");
   const [buyer, setBuyer] = useState({
-    fullName: inquiry?.clientName ?? "",
-    phone: inquiry?.phone ?? "",
+    fullName: report?.buyerName ?? inquiry?.clientName ?? "",
+    phone: report?.buyerPhone ?? inquiry?.phone ?? "",
     email: "",
     address: "",
   });
   // Anyone else named on the contract (a spouse, a sibling): up to 3 more.
   const [others, setOthers] = useState<BuyerEntry[]>([]);
-  const [agentId, setAgentId] = useState(inquiry?.agentId ?? "");
+  const [agentId, setAgentId] = useState(report?.agentId ?? inquiry?.agentId ?? "");
 
   // ── Terms
-  const [price, setPrice] = useState(
-    lot?.totalPrice ? trim(Number(lot.totalPrice)) : "",
-  );
+  const [price, setPrice] = useState(lot?.totalPrice ? trim(Number(lot.totalPrice)) : "");
   // A cash buyer pays everything at once, after the reservation, and gets a discount.
   const [pay, setPay] = useState<"installment" | "cash">("installment");
-  const [discount, setDiscount] = useState(
-    String(defaults.cashDiscountPercent),
-  );
-  const [reservationFee, setReservationFee] = useState(
-    String(defaults.reservationFee),
-  );
-  const [reservedOn, setReservedOn] = useState(today);
+  const [discount, setDiscount] = useState(String(defaults.cashDiscountPercent));
+  const [reservationFee, setReservationFee] = useState(report ? trim(report.amount / 100) : String(defaults.reservationFee));
+  // A reported reservation counts from its day (the next day when reported after 8 PM).
+  const [reservedOn, setReservedOn] = useState(report?.countsOn ?? today);
   const [holdsUntil, setHoldsUntil] = useState<string | null>(null); // null = follow the default
   const [dpMode, setDpMode] = useState<"percent" | "amount">("percent");
   const [dpValue, setDpValue] = useState(String(defaults.downPaymentPercent));
   const [rfInDp, setRfInDp] = useState(defaults.reservationInDownPayment);
   const [dpMonths, setDpMonths] = useState(String(defaults.downPaymentMonths));
   const [dpFirst, setDpFirst] = useState<string | null>(null);
-  const [plan, setPlan] = useState<"monthly" | "full">(
-    defaults.termMonths > 0 ? "monthly" : "full",
-  );
-  const [termMonths, setTermMonths] = useState(
-    String(defaults.termMonths || 36),
-  );
+  const [plan, setPlan] = useState<"monthly" | "full">(defaults.termMonths > 0 ? "monthly" : "full");
+  const [termMonths, setTermMonths] = useState(String(defaults.termMonths || 36));
   const [interest, setInterest] = useState(String(defaults.interestRate));
   const [balanceFirst, setBalanceFirst] = useState<string | null>(null);
   const [penalty, setPenalty] = useState(String(defaults.penaltyRate));
-  const [taxes, setTaxes] = useState<
-    Record<(typeof TAXES)[number][0], TaxParty>
-  >({
+  const [taxes, setTaxes] = useState<Record<(typeof TAXES)[number][0], TaxParty>>({
     cgtPaidBy: defaults.cgtPaidBy,
     dstPaidBy: defaults.dstPaidBy,
     transferTaxPaidBy: defaults.transferTaxPaidBy,
@@ -154,12 +127,7 @@ export function NewContractForm({
     setLotId(id);
     const next = lots.find((l) => l.id === id);
     // An agent who doesn't work in that subdivision can't sell this lot.
-    if (
-      next &&
-      agentId &&
-      !agents.find((a) => a.id === agentId)?.sites.includes(next.site)
-    )
-      setAgentId("");
+    if (next && agentId && !agents.find((a) => a.id === agentId)?.sites.includes(next.site)) setAgentId("");
     if (next?.totalPrice) setPrice(trim(Number(next.totalPrice)));
     // A lot in another subdivision brings that subdivision's standard terms.
     const d = next ? defaultsBySite[next.site] : undefined;
@@ -192,15 +160,13 @@ export function NewContractForm({
   const cash = pay === "cash";
   // Installments: the balance starts the month after the down payment. Cash: all of it is
   // due when the hold ends.
-  const balanceFirstDue =
-    balanceFirst ?? (cash ? holds : addMonths(dpFirstDue, months));
+  const balanceFirstDue = balanceFirst ?? (cash ? holds : addMonths(dpFirstDue, months));
 
   // ── The schedule, live
   const listC = cents(price);
   const pct = Number(discount);
   const discountOk = Number.isFinite(pct) && pct >= 0 && pct <= 50;
-  const discountC =
-    cash && listC !== null && discountOk ? Math.round((listC * pct) / 100) : 0;
+  const discountC = cash && listC !== null && discountOk ? Math.round((listC * pct) / 100) : 0;
   const priceC = listC === null ? null : listC - discountC;
   const rfC = cents(reservationFee || "0");
   const dpC =
@@ -259,11 +225,9 @@ export function NewContractForm({
       const r = await createContract({
         lotId,
         inquiryId: inquiry?.id,
+        reportId: report?.id,
         agentId,
-        buyer:
-          buyerMode === "existing"
-            ? { id: buyerId, fullName: "", phone: "", email: "", address: "" }
-            : buyer,
+        buyer: buyerMode === "existing" ? { id: buyerId, fullName: "", phone: "", email: "", address: "" } : buyer,
         coBuyers: others.map(buyerPayload),
         price: (terms.price / 100).toFixed(2),
         cashDiscount: (discountC / 100).toFixed(2),
@@ -286,32 +250,19 @@ export function NewContractForm({
   }
 
   const buyerReady =
-    (buyerMode === "existing"
-      ? Boolean(buyerId)
-      : buyer.fullName.trim().length >= 2) && others.every(isReady);
+    (buyerMode === "existing" ? Boolean(buyerId) : buyer.fullName.trim().length >= 2) && others.every(isReady);
   // Buyers already named, so the lists don't offer them twice.
-  const taken = [
-    buyerMode === "existing" ? buyerId : "",
-    ...others.map((o) => (o.mode === "existing" ? o.id : "")),
-  ].filter(Boolean);
+  const taken = [buyerMode === "existing" ? buyerId : "", ...others.map((o) => (o.mode === "existing" ? o.id : ""))].filter(Boolean);
   const canSave = Boolean(lot) && buyerReady && !problem && !pending;
 
   return (
-    <form
-      onSubmit={submit}
-      className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]"
-    >
+    <form onSubmit={submit} className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]">
       <div className="min-w-0 space-y-6">
         {/* Lot */}
         <Section title="Lot">
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <Field label="Lot to reserve" htmlFor="c-lot">
-              <Select
-                id="c-lot"
-                value={lotId}
-                onChange={(e) => pickLot(e.target.value)}
-                required
-              >
+              <Select id="c-lot" value={lotId} onChange={(e) => pickLot(e.target.value)} required>
                 <option value="" disabled>
                   Pick an available lot
                 </option>
@@ -321,8 +272,7 @@ export function NewContractForm({
                       .filter((l) => l.siteName === name)
                       .map((l) => (
                         <option key={l.id} value={l.id}>
-                          {l.code} · Block {l.block} · {formatNumber(l.area)}{" "}
-                          sq.m.
+                          {l.code} · Block {l.block} · {formatNumber(l.area)} sq.m.
                         </option>
                       ))}
                   </optgroup>
@@ -331,9 +281,7 @@ export function NewContractForm({
             </Field>
             {lot ? (
               <p className="pb-2 text-[0.8125rem] text-grey">
-                {lot.totalPrice
-                  ? `List price ${formatPesoExact(Number(lot.totalPrice))}`
-                  : "No list price set"}
+                {lot.totalPrice ? `List price ${formatPesoExact(Number(lot.totalPrice))}` : "No list price set"}
               </p>
             ) : null}
           </div>
@@ -357,12 +305,7 @@ export function NewContractForm({
         >
           {buyerMode === "existing" ? (
             <Field label="Buyer" htmlFor="c-buyer">
-              <Select
-                id="c-buyer"
-                value={buyerId}
-                onChange={(e) => setBuyerId(e.target.value)}
-                required
-              >
+              <Select id="c-buyer" value={buyerId} onChange={(e) => setBuyerId(e.target.value)} required>
                 <option value="" disabled>
                   Pick a buyer
                 </option>
@@ -380,9 +323,7 @@ export function NewContractForm({
                 <Input
                   id="c-name"
                   value={buyer.fullName}
-                  onChange={(e) =>
-                    setBuyer({ ...buyer, fullName: e.target.value })
-                  }
+                  onChange={(e) => setBuyer({ ...buyer, fullName: e.target.value })}
                   required
                   className="h-9"
                 />
@@ -392,9 +333,7 @@ export function NewContractForm({
                   id="c-phone"
                   type="tel"
                   value={buyer.phone}
-                  onChange={(e) =>
-                    setBuyer({ ...buyer, phone: e.target.value })
-                  }
+                  onChange={(e) => setBuyer({ ...buyer, phone: e.target.value })}
                   className="h-9"
                 />
               </Field>
@@ -403,9 +342,7 @@ export function NewContractForm({
                   id="c-email"
                   type="email"
                   value={buyer.email}
-                  onChange={(e) =>
-                    setBuyer({ ...buyer, email: e.target.value })
-                  }
+                  onChange={(e) => setBuyer({ ...buyer, email: e.target.value })}
                   className="h-9"
                 />
               </Field>
@@ -413,9 +350,7 @@ export function NewContractForm({
                 <Input
                   id="c-address"
                   value={buyer.address}
-                  onChange={(e) =>
-                    setBuyer({ ...buyer, address: e.target.value })
-                  }
+                  onChange={(e) => setBuyer({ ...buyer, address: e.target.value })}
                   className="h-9"
                 />
               </Field>
@@ -424,9 +359,7 @@ export function NewContractForm({
           {others.map((o, i) => (
             <div key={i} className="space-y-3 border-t border-border/70 pt-4">
               <div className="flex items-center justify-between">
-                <p className="text-[0.8125rem] font-medium text-ink">
-                  Buyer {i + 2}
-                </p>
+                <p className="text-[0.8125rem] font-medium text-ink">Buyer {i + 2}</p>
                 <button
                   type="button"
                   onClick={() => setOthers(others.filter((_, j) => j !== i))}
@@ -438,9 +371,7 @@ export function NewContractForm({
               </div>
               <BuyerEntryFields
                 entry={o}
-                onChange={(next) =>
-                  setOthers(others.map((x, j) => (j === i ? next : x)))
-                }
+                onChange={(next) => setOthers(others.map((x, j) => (j === i ? next : x)))}
                 buyers={buyers}
                 taken={taken}
                 idPrefix={`c-co${i}`}
@@ -459,11 +390,7 @@ export function NewContractForm({
             </button>
           ) : null}
           <Field label="Agent" htmlFor="c-agent">
-            <Select
-              id="c-agent"
-              value={agentId}
-              onChange={(e) => setAgentId(e.target.value)}
-            >
+            <Select id="c-agent" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
               <option value="">No agent (direct sale, no commission)</option>
               {agents
                 .filter((a) => !lot || a.sites.includes(lot.site))
@@ -492,50 +419,23 @@ export function NewContractForm({
           }
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label={cash ? "List price" : "Price"}
-              htmlFor="c-price"
-              note={
-                lot?.totalPrice
-                  ? "Lower it here for a special price."
-                  : undefined
-              }
-            >
+            <Field label={cash ? "List price" : "Price"} htmlFor="c-price" note={lot?.totalPrice ? "Lower it here for a special price." : undefined}>
               <Money id="c-price" value={price} onChange={setPrice} />
             </Field>
             {cash ? (
               <Field
                 label="Cash discount"
                 htmlFor="c-cash"
-                note={
-                  discountC > 0 && priceC !== null
-                    ? `${peso(discountC)} off: the buyer pays ${peso(priceC)}`
-                    : "Pays it all at once."
-                }
+                note={discountC > 0 && priceC !== null ? `${peso(discountC)} off: the buyer pays ${peso(priceC)}` : "Pays it all at once."}
               >
-                <Suffix
-                  id="c-cash"
-                  value={discount}
-                  onChange={setDiscount}
-                  suffix="% off"
-                />
+                <Suffix id="c-cash" value={discount} onChange={setDiscount} suffix="% off" />
               </Field>
             ) : null}
             <Field label="Reservation fee" htmlFor="c-rf">
-              <Money
-                id="c-rf"
-                value={reservationFee}
-                onChange={setReservationFee}
-              />
+              <Money id="c-rf" value={reservationFee} onChange={setReservationFee} />
             </Field>
             <Field label="Reserved on" htmlFor="c-reserved">
-              <Input
-                id="c-reserved"
-                type="date"
-                value={reservedOn}
-                onChange={(e) => setReservedOn(e.target.value)}
-                className="h-9"
-              />
+              <Input id="c-reserved" type="date" value={reservedOn} onChange={(e) => setReservedOn(e.target.value)} className="h-9" />
             </Field>
             <Field
               label="Reservation holds until"
@@ -553,14 +453,8 @@ export function NewContractForm({
               />
               <Picks
                 label="Hold for"
-                options={RESERVATION_DAY_CHOICES.map(
-                  (n) => [n, `${n} days`] as const,
-                )}
-                value={
-                  RESERVATION_DAY_CHOICES.find(
-                    (n) => holds === addDays(reservedOn, n),
-                  ) ?? null
-                }
+                options={RESERVATION_DAY_CHOICES.map((n) => [n, `${n} days`] as const)}
+                value={RESERVATION_DAY_CHOICES.find((n) => holds === addDays(reservedOn, n)) ?? null}
                 onPick={(n) => setHoldsUntil(addDays(reservedOn, n))}
               />
             </Field>
@@ -570,18 +464,8 @@ export function NewContractForm({
         {cash ? (
           <Section title="Full payment">
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field
-                label="Due on"
-                htmlFor="c-bal"
-                note="Everything after the reservation fee, in one payment."
-              >
-                <Input
-                  id="c-bal"
-                  type="date"
-                  value={balanceFirstDue}
-                  onChange={(e) => setBalanceFirst(e.target.value)}
-                  className="h-9"
-                />
+              <Field label="Due on" htmlFor="c-bal" note="Everything after the reservation fee, in one payment.">
+                <Input id="c-bal" type="date" value={balanceFirstDue} onChange={(e) => setBalanceFirst(e.target.value)} className="h-9" />
               </Field>
             </div>
           </Section>
@@ -595,12 +479,8 @@ export function NewContractForm({
                   value={dpMode}
                   onChange={(v) => {
                     // Convert what's typed, so switching doesn't lose it.
-                    if (v === "amount" && dpC !== null)
-                      setDpValue(trim(dpC / 100));
-                    if (v === "percent" && dpC !== null && priceC)
-                      setDpValue(
-                        trim(Math.round((dpC / priceC) * 10000) / 100),
-                      );
+                    if (v === "amount" && dpC !== null) setDpValue(trim(dpC / 100));
+                    if (v === "percent" && dpC !== null && priceC) setDpValue(trim(Math.round((dpC / priceC) * 10000) / 100));
                     setDpMode(v as "percent" | "amount");
                   }}
                   options={[
@@ -612,27 +492,12 @@ export function NewContractForm({
             >
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field
-                  label={
-                    dpMode === "percent"
-                      ? "Down payment (% of price)"
-                      : "Down payment"
-                  }
+                  label={dpMode === "percent" ? "Down payment (% of price)" : "Down payment"}
                   htmlFor="c-dp"
-                  note={
-                    dpC !== null && priceC
-                      ? dpMode === "percent"
-                        ? peso(dpC)
-                        : `${trim(Math.round((dpC / priceC) * 10000) / 100)}% of the price`
-                      : undefined
-                  }
+                  note={dpC !== null && priceC ? (dpMode === "percent" ? peso(dpC) : `${trim(Math.round((dpC / priceC) * 10000) / 100)}% of the price`) : undefined}
                 >
                   {dpMode === "percent" ? (
-                    <Suffix
-                      id="c-dp"
-                      value={dpValue}
-                      onChange={setDpValue}
-                      suffix="%"
-                    />
+                    <Suffix id="c-dp" value={dpValue} onChange={setDpValue} suffix="%" />
                   ) : (
                     <Money id="c-dp" value={dpValue} onChange={setDpValue} />
                   )}
@@ -648,52 +513,23 @@ export function NewContractForm({
                         : `${months} monthly payments`
                   }
                 >
-                  <Suffix
-                    id="c-dpm"
-                    value={dpMonths}
-                    onChange={setDpMonths}
-                    suffix="months"
-                  />
+                  <Suffix id="c-dpm" value={dpMonths} onChange={setDpMonths} suffix="months" />
                   <Picks
                     label="Down payment over"
-                    options={DOWN_PAYMENT_MONTH_CHOICES.map(
-                      (n) => [n, n === 12 ? "1 year" : `${n} months`] as const,
-                    )}
-                    value={
-                      DOWN_PAYMENT_MONTH_CHOICES.find(
-                        (n) => n === Number(dpMonths),
-                      ) ?? null
-                    }
+                    options={DOWN_PAYMENT_MONTH_CHOICES.map((n) => [n, n === 12 ? "1 year" : `${n} months`] as const)}
+                    value={DOWN_PAYMENT_MONTH_CHOICES.find((n) => n === Number(dpMonths)) ?? null}
                     onPick={(n) => setDpMonths(String(n))}
                   />
                 </Field>
-                <Field
-                  label="First due"
-                  htmlFor="c-dpf"
-                  note="Paid, the sale goes ahead: the lot is Sold."
-                >
-                  <Input
-                    id="c-dpf"
-                    type="date"
-                    value={dpFirstDue}
-                    onChange={(e) => setDpFirst(e.target.value)}
-                    className="h-9"
-                  />
+                <Field label="First due" htmlFor="c-dpf" note="Paid, the sale goes ahead: the lot is Sold.">
+                  <Input id="c-dpf" type="date" value={dpFirstDue} onChange={(e) => setDpFirst(e.target.value)} className="h-9" />
                 </Field>
               </div>
               <label className="flex cursor-pointer items-start gap-3">
-                <input
-                  type="checkbox"
-                  checked={rfInDp}
-                  onChange={(e) => setRfInDp(e.target.checked)}
-                  className="mt-0.5 size-4 accent-ink"
-                />
+                <input type="checkbox" checked={rfInDp} onChange={(e) => setRfInDp(e.target.checked)} className="mt-0.5 size-4 accent-ink" />
                 <span className="text-[0.8125rem] text-ink">
                   The reservation fee counts as part of the down payment
-                  <span className="block text-grey">
-                    Untick if it&apos;s on top of the down payment. Either way
-                    it counts toward the price.
-                  </span>
+                  <span className="block text-grey">Untick if it&apos;s on top of the down payment. Either way it counts toward the price.</span>
                 </span>
               </label>
             </Section>
@@ -716,52 +552,19 @@ export function NewContractForm({
                 {plan === "monthly" ? (
                   <>
                     <Field label="Over" htmlFor="c-term">
-                      <Suffix
-                        id="c-term"
-                        value={termMonths}
-                        onChange={setTermMonths}
-                        suffix="months"
-                      />
+                      <Suffix id="c-term" value={termMonths} onChange={setTermMonths} suffix="months" />
                     </Field>
-                    <Field
-                      label="Interest"
-                      htmlFor="c-int"
-                      note="On the balance. 0 for none."
-                    >
-                      <Suffix
-                        id="c-int"
-                        value={interest}
-                        onChange={setInterest}
-                        suffix="% a year"
-                      />
+                    <Field label="Interest" htmlFor="c-int" note="On the balance. 0 for none.">
+                      <Suffix id="c-int" value={interest} onChange={setInterest} suffix="% a year" />
                     </Field>
                   </>
                 ) : null}
-                <Field
-                  label={plan === "monthly" ? "First month due" : "Due on"}
-                  htmlFor="c-bal"
-                >
-                  <Input
-                    id="c-bal"
-                    type="date"
-                    value={balanceFirstDue}
-                    onChange={(e) => setBalanceFirst(e.target.value)}
-                    className="h-9"
-                  />
+                <Field label={plan === "monthly" ? "First month due" : "Due on"} htmlFor="c-bal">
+                  <Input id="c-bal" type="date" value={balanceFirstDue} onChange={(e) => setBalanceFirst(e.target.value)} className="h-9" />
                 </Field>
               </div>
-              <Field
-                label="Late penalty"
-                htmlFor="c-pen"
-                note="A percent of the late amount, each month it stays late. AAAC's contracts use none."
-              >
-                <Suffix
-                  id="c-pen"
-                  value={penalty}
-                  onChange={setPenalty}
-                  suffix="% a month"
-                  className="sm:max-w-[12rem]"
-                />
+              <Field label="Late penalty" htmlFor="c-pen" note="A percent of the late amount, each month it stays late. AAAC's contracts use none.">
+                <Suffix id="c-pen" value={penalty} onChange={setPenalty} suffix="% a month" className="sm:max-w-[12rem]" />
               </Field>
             </Section>
           </>
@@ -771,10 +574,7 @@ export function NewContractForm({
         <Section title="Taxes and fees at transfer">
           <ul className="divide-y divide-border/60">
             {TAXES.map(([key, label]) => (
-              <li
-                key={key}
-                className="flex flex-wrap items-center justify-between gap-3 py-2.5"
-              >
+              <li key={key} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
                 <span className="text-[0.875rem] text-ink">{label}</span>
                 <Toggle
                   value={taxes[key]}
@@ -791,9 +591,7 @@ export function NewContractForm({
       <aside className="space-y-4 xl:sticky xl:top-6">
         <section className="rounded-lg border border-border/80 bg-card">
           <div className="border-b border-border/80 px-6 py-5">
-            <p className="font-mono text-[0.6875rem] tracking-[0.2em] text-grey uppercase">
-              Payment schedule
-            </p>
+            <p className="font-mono text-[0.6875rem] tracking-[0.2em] text-grey uppercase">Payment schedule</p>
             <p className="mt-1.5 text-[1.5rem] font-semibold tracking-[-0.02em] text-ink tabular-nums">
               {schedule ? peso(schedule.total) : "—"}
             </p>
@@ -808,35 +606,20 @@ export function NewContractForm({
               <dl className="space-y-1.5 border-b border-border/80 px-6 py-4 text-[0.8125rem]">
                 {cash && discountC > 0 ? (
                   <>
-                    <Row
-                      label="List price"
-                      value={peso(terms!.price + discountC)}
-                    />
-                    <Row
-                      label={`Cash discount, ${trim(pct)}%`}
-                      value={`−${peso(discountC)}`}
-                    />
+                    <Row label="List price" value={peso(terms!.price + discountC)} />
+                    <Row label={`Cash discount, ${trim(pct)}%`} value={`−${peso(discountC)}`} />
                   </>
                 ) : null}
                 <Row label="Price" value={peso(terms!.price)} />
-                <Row
-                  label="Reservation fee"
-                  value={peso(terms!.reservationFee)}
-                />
+                <Row label="Reservation fee" value={peso(terms!.reservationFee)} />
                 {cash ? null : (
                   <Row
                     label={rfInDp ? "Rest of the down payment" : "Down payment"}
-                    value={peso(
-                      rfInDp
-                        ? terms!.downPayment - terms!.reservationFee
-                        : terms!.downPayment,
-                    )}
+                    value={peso(rfInDp ? terms!.downPayment - terms!.reservationFee : terms!.downPayment)}
                   />
                 )}
                 <Row label="Balance" value={peso(schedule.financed)} />
-                {schedule.monthly ? (
-                  <Row label="Monthly" value={peso(schedule.monthly)} strong />
-                ) : null}
+                {schedule.monthly ? <Row label="Monthly" value={peso(schedule.monthly)} strong /> : null}
               </dl>
               <ScheduleList lines={schedule.lines} />
             </>
@@ -844,17 +627,8 @@ export function NewContractForm({
         </section>
 
         <div className="space-y-2">
-          <Button
-            type="submit"
-            size="lg"
-            className="h-11 w-full"
-            disabled={!canSave}
-          >
-            {pending
-              ? "Reserving…"
-              : lot
-                ? `Reserve Lot ${lot.code}`
-                : "Reserve lot"}
+          <Button type="submit" size="lg" className="h-11 w-full" disabled={!canSave}>
+            {pending ? "Reserving…" : lot ? `Reserve Lot ${lot.code}` : "Reserve lot"}
           </Button>
           {error ? (
             <p role="alert" className="text-[0.8125rem] text-cherry">
@@ -863,16 +637,11 @@ export function NewContractForm({
           ) : !lot ? (
             <p className="text-[0.8125rem] text-grey">Pick a lot.</p>
           ) : !buyerReady ? (
-            <p className="text-[0.8125rem] text-grey">
-              {others.length ? "Add every buyer's name." : "Add the buyer."}
-            </p>
+            <p className="text-[0.8125rem] text-grey">{others.length ? "Add every buyer's name." : "Add the buyer."}</p>
           ) : problem ? (
             <p className="text-[0.8125rem] text-cherry">{problem}</p>
           ) : (
-            <p className="text-[0.8125rem] text-grey">
-              The lot becomes Reserved. You can cancel later if the sale falls
-              through.
-            </p>
+            <p className="text-[0.8125rem] text-grey">The lot becomes Reserved. You can cancel later if the sale falls through.</p>
           )}
         </div>
       </aside>
@@ -880,16 +649,9 @@ export function NewContractForm({
   );
 }
 
-function ScheduleList({
-  lines,
-}: {
-  lines: ReturnType<typeof buildSchedule>["lines"];
-}) {
+function ScheduleList({ lines }: { lines: ReturnType<typeof buildSchedule>["lines"] }) {
   const [all, setAll] = useState(false);
-  const shown =
-    all || lines.length <= 8
-      ? lines
-      : [...lines.slice(0, 6), ...lines.slice(-1)];
+  const shown = all || lines.length <= 8 ? lines : [...lines.slice(0, 6), ...lines.slice(-1)];
   return (
     <div className="px-6 py-4">
       <ol className="space-y-2 text-[0.8125rem]">
@@ -909,9 +671,7 @@ function ScheduleList({
                 <span className="text-ink">{l.label}</span>
                 <span className="ml-2 text-grey">{formatDay(l.dueOn)}</span>
               </span>
-              <span className="shrink-0 text-ink tabular-nums">
-                {peso(l.amount)}
-              </span>
+              <span className="shrink-0 text-ink tabular-nums">{peso(l.amount)}</span>
             </div>
           </li>
         ))}
@@ -922,21 +682,11 @@ function ScheduleList({
 
 // ─────────────────────────── Form pieces ───────────────────────────
 
-function Row({
-  label,
-  value,
-  strong,
-}: {
-  label: string;
-  value: string;
-  strong?: boolean;
-}) {
+function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className="flex justify-between gap-3">
       <dt className="text-grey">{label}</dt>
-      <dd className={cn("text-ink tabular-nums", strong && "font-semibold")}>
-        {value}
-      </dd>
+      <dd className={cn("text-ink tabular-nums", strong && "font-semibold")}>{value}</dd>
     </div>
   );
 }

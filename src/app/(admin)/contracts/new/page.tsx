@@ -1,5 +1,5 @@
 // Reserve a lot: a new contract. Start from a lot (/contracts/new?lot=E), from an inquiry
-// (?inquiry=…), or from scratch.
+// (?inquiry=…), from a reservation an agent reported (?report=…), or from scratch.
 import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
 import { connection } from "next/server";
@@ -14,6 +14,7 @@ import { getBuyers } from "@/lib/queries/contracts";
 import { matchesLotCode } from "@/data/projects";
 import { getShownProjects } from "@/lib/project";
 import { getLotsPage } from "@/lib/queries/lots";
+import { getReport } from "@/lib/queries/reservations";
 import { getContractDefaults } from "@/lib/queries/settings";
 import { requirePermission } from "@/lib/session";
 import { NewContractForm } from "./new-contract-form";
@@ -38,8 +39,12 @@ async function NewContract({ searchParams }: Pick<PageProps<"/contracts/new">, "
     await Promise.all(projects.map(async (p) => [p.slug, await getContractDefaults(p.id)] as const)),
   );
 
+  // From an agent's report: their lot is held (Reserved) for it, so it's offered too.
+  const reportRow = typeof params.report === "string" ? await getReport(params.report) : null;
+  const report = reportRow?.status === "PENDING" ? reportRow : null;
+
   const available = (data?.lots ?? [])
-    .filter((l) => l.status === "AVAILABLE")
+    .filter((l) => l.status === "AVAILABLE" || l.id === report?.lotId)
     .map((l) => ({
       id: l.id,
       code: l.code,
@@ -51,21 +56,26 @@ async function NewContract({ searchParams }: Pick<PageProps<"/contracts/new">, "
     }));
 
   let inquiry: { id: string; clientName: string; phone: string | null; agentId: string; lotId: string | null } | null = null;
-  if (typeof params.inquiry === "string") {
-    const [row] = await db.select().from(inquiries).where(eq(inquiries.id, params.inquiry));
+  const inquiryId = report ? report.inquiryId : typeof params.inquiry === "string" ? params.inquiry : null;
+  if (inquiryId) {
+    const [row] = await db.select().from(inquiries).where(eq(inquiries.id, inquiryId));
     if (row && (row.status === "NEW" || row.status === "FOLLOWING_UP")) {
       inquiry = { id: row.id, clientName: row.clientName, phone: row.phone, agentId: row.agentId, lotId: row.lotId };
     }
   }
   const wanted = typeof params.lot === "string" ? params.lot : null;
-  const startLot =
-    available.find((l) => wanted && matchesLotCode(l.code, wanted)) ??
-    available.find((l) => l.id === inquiry?.lotId);
+  const startLot = report
+    ? available.find((l) => l.id === report.lotId)
+    : (available.find((l) => wanted && matchesLotCode(l.code, wanted)) ?? available.find((l) => l.id === inquiry?.lotId));
 
   return (
     <div className="dash-enter">
       <PageTitle eyebrow="Sales" title="Reserve a lot">
-        {inquiry ? `For ${inquiry.clientName}, from their inquiry. ` : ""}
+        {report
+          ? `Reported by ${report.agentName}: Lot ${report.lotCode} for ${report.buyerName}. Check the details, set the terms, and save to confirm it. `
+          : inquiry
+            ? `For ${inquiry.clientName}, from their inquiry. `
+            : ""}
         Set the buyer and the terms. The payment schedule below updates as you type.
       </PageTitle>
       {available.length === 0 ? (
@@ -78,6 +88,20 @@ async function NewContract({ searchParams }: Pick<PageProps<"/contracts/new">, "
           buyers={buyers.map((b) => ({ id: b.id, fullName: b.fullName, phone: b.phone }))}
           agents={agents}
           inquiry={inquiry}
+          report={
+            report
+              ? {
+                  id: report.id,
+                  agentId: report.agentId,
+                  agentName: report.agentName,
+                  buyerName: report.buyerName,
+                  buyerPhone: report.buyerPhone,
+                  countsOn: report.countsOn,
+                  receiptNo: report.receiptNo,
+                  amount: report.amount,
+                }
+              : null
+          }
           startLotId={startLot?.id}
           today={todayInManila()}
           defaults={defaults}

@@ -8,6 +8,11 @@ export function todayInManila(now = new Date()): string {
   return now.toLocaleDateString("en-CA", { timeZone: TIME_ZONE }); // en-CA writes YYYY-MM-DD
 }
 
+/** The hour (0–23) in Manila right now. */
+export function hourInManila(now = new Date()): number {
+  return Number(now.toLocaleString("en-US", { timeZone: TIME_ZONE, hour: "numeric", hourCycle: "h23" }));
+}
+
 export function addDays(day: string, n: number): string {
   const [y, m, d] = day.split("-").map(Number);
   const t = new Date(Date.UTC(y, m - 1, d + n));

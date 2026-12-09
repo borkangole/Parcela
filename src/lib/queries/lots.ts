@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { planOrder } from "@/data/projects";
 import { type ProjectRef, getProjects } from "@/lib/project";
 import type { MapSite } from "@/components/lots/site-map";
-import { auditLogs, blocks, contracts, lots, user } from "@/db/schema";
+import { agents, auditLogs, blocks, contracts, lots, reservationReports, user } from "@/db/schema";
 import type { LotStatus } from "@/components/lots/lot-status";
 
 export type LotRow = {
@@ -25,6 +25,8 @@ export type LotRow = {
   siteName: string;
   /** The reservation or sale on this lot, if any (not cancelled). */
   contract: { id: string; contractNo: string } | null;
+  /** An agent's reported reservation holding this lot, waiting for the office. */
+  report: { id: string; agentName: string; buyerName: string } | null;
 };
 
 export type LotEvent = {
@@ -68,6 +70,12 @@ export async function getLotsPage(only?: ProjectRef[]) {
     .from(contracts)
     .where(ne(contracts.status, "CANCELLED"));
   const contractByLot = new Map(open.map((c) => [c.lotId, { id: c.id, contractNo: c.contractNo }]));
+  const held = await db
+    .select({ lotId: reservationReports.lotId, id: reservationReports.id, agentName: agents.fullName, buyerName: reservationReports.buyerName })
+    .from(reservationReports)
+    .innerJoin(agents, eq(agents.id, reservationReports.agentId))
+    .where(eq(reservationReports.status, "PENDING"));
+  const reportByLot = new Map(held.map((h) => [h.lotId, { id: h.id, agentName: h.agentName, buyerName: h.buyerName }]));
 
   // Subdivisions in order, then plan order within each: blocks in order, lots in order.
   const lotRows: LotRow[] = [];
@@ -91,6 +99,7 @@ export async function getLotsPage(only?: ProjectRef[]) {
         site: p.slug,
         siteName: p.name,
         contract: contractByLot.get(r.id) ?? null,
+        report: reportByLot.get(r.id) ?? null,
       });
     }
   }

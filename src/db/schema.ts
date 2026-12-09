@@ -347,6 +347,50 @@ export const payments = pgTable(
   (t) => [index("payments_contract_paid_at_idx").on(t.contractId, t.paidAt)],
 );
 
+// ─────────────────────────── Reservations reported by agents ───────────────────────────
+
+// An agent collects the reservation fee in the field and reports it from their phone. The lot
+// is held at once, so no one else can sell it, until the office confirms (makes the contract)
+// or rejects the report (the lot goes back on sale).
+export const reportStatus = pgEnum("reservation_report_status", ["PENDING", "CONFIRMED", "REJECTED"]);
+
+export const reservationReports = pgTable(
+  "reservation_reports",
+  {
+    id: id(),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    lotId: text("lot_id")
+      .notNull()
+      .references(() => lots.id),
+    inquiryId: text("inquiry_id").references(() => inquiries.id),
+    buyerName: text("buyer_name").notNull(),
+    buyerPhone: text("buyer_phone"),
+    // The reservation fee the agent collected, and the official receipt they issued.
+    receiptNo: text("receipt_no").notNull(),
+    amount: money("amount").notNull(),
+    method: paymentMethod("method").notNull(),
+    referenceNo: text("reference_no"),
+    notes: text("notes"),
+    reportedById: text("reported_by_id").notNull(), // the agent's login
+    // The day it counts for: reports after the 8 PM cut-off count for the next day.
+    countsOn: date("counts_on", { mode: "string" }).notNull(),
+    status: reportStatus("status").notNull().default("PENDING"),
+    decidedById: text("decided_by_id"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    rejectReason: text("reject_reason"),
+    contractId: text("contract_id").references(() => contracts.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("reservation_reports_status_idx").on(t.status),
+    index("reservation_reports_agent_idx").on(t.agentId),
+    // One report waiting per lot.
+    uniqueIndex("reservation_reports_one_pending_per_lot").on(t.lotId).where(sql`status = 'PENDING'`),
+  ],
+);
+
 // What the commission percentage is applied to.
 export const commissionBasis = pgEnum("commission_basis", [
   "CONTRACT_PRICE", // % of the selling price

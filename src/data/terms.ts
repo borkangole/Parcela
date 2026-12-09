@@ -24,6 +24,10 @@ export const MAX_RESERVATION_DAYS = 30;
 export const RESERVATION_DAY_CHOICES = [15, 20, 25, 30] as const;
 export const DOWN_PAYMENT_MONTH_CHOICES = [6, 12] as const;
 
+// The daily cut-off (meeting with AAAC, Dec 2026): reservations reported from 8 PM on count
+// for the next day. The lot is still held the moment it's reported.
+export const CUTOFF_HOUR = 20;
+
 export const DEFAULT_TERMS = {
   reservationFee: 20000, // pesos, per lot
   reservationDays: 15, // how long a reservation holds the lot; the down payment is due then

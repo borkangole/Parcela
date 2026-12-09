@@ -19,10 +19,13 @@ export function MyInquiries({
   startLotId,
   startOpenId,
   reminders,
+  report,
 }: {
   firstName: string;
   /** Reservations ending soon, shown right under the greeting. */
   reminders?: React.ReactNode;
+  /** Reporting a reservation, shown under the New inquiry button. */
+  report?: React.ReactNode;
   inquiries: InquiryRow[];
   events: AuditEvent[];
   lots: LotOption[];
@@ -68,6 +71,8 @@ export function MyInquiries({
         <Plus />
         New inquiry
       </Button>
+
+      {report}
 
       {inquiries.length === 0 ? (
         <p className="rounded-lg bg-muted/60 px-5 py-8 text-center text-[0.875rem] text-grey">

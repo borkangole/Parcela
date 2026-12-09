@@ -175,12 +175,13 @@ function Details({
           </div>
         ) : null}
 
-        {agents && isOpen(inquiry.status) ? (
+        {isOpen(inquiry.status) ? (
+          // The office makes the contract; an agent reports the reservation they collected.
           <Link
-            href={`/contracts/new?inquiry=${inquiry.id}`}
+            href={agents ? `/contracts/new?inquiry=${inquiry.id}` : `/agent?reserve=${inquiry.id}`}
             className="mt-2 flex h-10 items-center justify-center rounded-lg border border-border/80 text-[0.875rem] font-medium text-ink transition-colors hover:bg-muted/60"
           >
-            Reserve a lot for {inquiry.clientName.split(" ")[0]}
+            {agents ? "Reserve a lot" : "Report a reservation"} for {inquiry.clientName.split(" ")[0]}
           </Link>
         ) : null}
 

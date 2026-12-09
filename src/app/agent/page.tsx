@@ -12,11 +12,15 @@ import { matchesLotCode } from "@/data/projects";
 import { getAllowedProjects } from "@/lib/project";
 import { getCommissions } from "@/lib/queries/commissions";
 import { getEndingReservations } from "@/lib/queries/dashboard";
+import { getMyReports } from "@/lib/queries/reservations";
+import { getContractDefaults } from "@/lib/queries/settings";
+import { isOpen } from "@/lib/inquiries";
 import { getAuditEvents } from "@/lib/queries/people";
 import { requirePermission } from "@/lib/session";
 import { MyCommissions } from "./my-commissions";
 import { MyInquiries } from "./my-inquiries";
 import { MyReservations } from "./my-reservations";
+import { ReportReservation } from "./report-reservation";
 
 export const metadata: Metadata = { title: "My inquiries | Parcela" };
 
@@ -66,12 +70,15 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
   }
 
   const today = todayInManila();
-  const [rows, lots, params, commissions, ending] = await Promise.all([
+  const allowed = await getAllowedProjects();
+  const [rows, lots, params, commissions, ending, reports, fees] = await Promise.all([
     getInquiries(me.id),
-    getAllowedProjects().then(getLotOptions),
+    getLotOptions(allowed),
     searchParams,
     getCommissions({ agentId: me.id }),
     getEndingReservations(today, { agentId: me.id }),
+    getMyReports(me.id),
+    Promise.all(allowed.map(async (p) => [p.slug, (await getContractDefaults(p.id)).reservationFee] as const)),
   ]);
   const events = await getAuditEvents(
     "inquiry",
@@ -84,6 +91,8 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
   return (
     <div className="space-y-6">
       <MyInquiries
+        // A new ?reserve= (from an inquiry) starts both fresh: the inquiry closes, the report opens.
+        key={typeof params.reserve === "string" ? params.reserve : "home"}
         firstName={firstName}
         inquiries={rows}
         events={events}
@@ -92,6 +101,17 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
         startLotId={startLot?.status === "AVAILABLE" ? startLot.id : undefined}
         startOpenId={typeof params.open === "string" && rows.some((r) => r.id === params.open) ? params.open : undefined}
         reminders={<MyReservations rows={ending} agentFirstName={firstName} />}
+        report={
+          <ReportReservation
+            lots={lots}
+            inquiries={rows
+              .filter((r) => isOpen(r.status))
+              .map((r) => ({ id: r.id, clientName: r.clientName, phone: r.phone, lotId: r.lotId }))}
+            reports={reports}
+            feeBySite={Object.fromEntries(fees)}
+            startInquiryId={typeof params.reserve === "string" ? params.reserve : undefined}
+          />
+        }
       />
       <MyCommissions rows={commissions} />
     </div>

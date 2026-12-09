@@ -271,8 +271,16 @@ function Availability({ lot }: { lot: LotRow }) {
       {lot.status === "RESERVED" || lot.status === "SOLD" ? (
         <>
           <p className="text-[0.8125rem] text-grey">
-            {STATUS_LABEL[lot.status]} through a contract. Its status changes with the contract, not here.
+            {lot.report && !lot.contract
+              ? `Held for ${lot.report.buyerName}: ${lot.report.agentName} reported the reservation. Confirm it or reject it on the Contracts page.`
+              : `${STATUS_LABEL[lot.status]} through a contract. Its status changes with the contract, not here.`}
           </p>
+          {lot.report && !lot.contract ? (
+            <Button variant="outline" nativeButton={false} render={<Link href={`/contracts/new?report=${lot.report.id}`} />}>
+              Make the contract
+              <ArrowUpRight />
+            </Button>
+          ) : null}
           {lot.contract ? (
             <Button variant="outline" nativeButton={false} render={<Link href={`/contracts/${lot.contract.id}`} />}>
               Open {lot.contract.contractNo}
