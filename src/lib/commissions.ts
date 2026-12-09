@@ -20,13 +20,16 @@ export const COMMISSION_STATUS_LABEL: Record<CommissionStatus, string> = {
   CANCELLED: "Cancelled",
 };
 
-export function describeRule(rule: { rate: number; trigger: CommissionTrigger; triggerPercent: number | null }) {
+export function describeRule(rule: { rate: number; leadRate?: number; trigger: CommissionTrigger; triggerPercent: number | null }) {
   const when =
     rule.trigger === "ON_PERCENT_PAID"
       ? `the buyer has paid ${rule.triggerPercent ?? 0}% of the price`
       : TRIGGER_LABEL[rule.trigger];
-  return `${rule.rate}% of the selling price, earned when ${when}`;
+  const lead = rule.leadRate ? `, plus ${rule.leadRate}% to their lead agent` : "";
+  return `${rule.rate}% of the selling price to the selling agent${lead}, earned when ${when}`;
 }
+
+export const COMMISSION_ROLE_LABEL = { SELLING: "Selling", LEAD: "Lead override" } as const;
 
 /**
  * How much the buyer must have paid (centavos, verified) before the commission is earned.

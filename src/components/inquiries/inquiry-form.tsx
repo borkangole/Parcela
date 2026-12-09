@@ -72,6 +72,9 @@ export function InquiryForm({
     });
   }
 
+  // Only agents who work in the picked lot's subdivision.
+  const pickedSite = lots.find((l) => l.id === lotId)?.site ?? null;
+
   // Lots to offer: available ones, plus the one already picked (whatever its status).
   // Admins see every lot, with its status.
   const pickable = lots.filter((l) => agents || l.status === "AVAILABLE" || l.id === inquiry?.lotId);
@@ -205,11 +208,14 @@ export function InquiryForm({
             <option value="" disabled>
               Pick an agent
             </option>
-            {agents.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
+            {agents
+              .filter((a) => !pickedSite || a.sites.includes(pickedSite) || a.id === agentId)
+              .map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                  {pickedSite && !a.sites.includes(pickedSite) ? " (not in this subdivision)" : ""}
+                </option>
+              ))}
             {inquiry && !agents.some((a) => a.id === inquiry.agentId) ? (
               <option value={inquiry.agentId}>{inquiry.agentName} (deactivated)</option>
             ) : null}

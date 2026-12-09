@@ -3,7 +3,7 @@ import "server-only";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { planOrder } from "@/data/projects";
-import { agents, blocks, inquiries, lots } from "@/db/schema";
+import { agentProjects, agents, blocks, inquiries, lots } from "@/db/schema";
 import { getProjects } from "@/lib/project";
 import type { LotStatus } from "@/components/lots/lot-status";
 import { type InquirySource, type InquiryStatus, isOpen, normalizePhone } from "@/lib/inquiries";
@@ -26,8 +26,18 @@ export type InquiryRow = {
   sharedWith: string[];
 };
 
-export type LotOption = { id: string; code: string; block: string | null; status: LotStatus; /** Project name. */ project: string };
-export type AgentOption = { id: string; name: string };
+export type LotOption = {
+  id: string;
+  code: string;
+  block: string | null;
+  status: LotStatus;
+  /** Project name. */
+  project: string;
+  /** Project slug, to match agents who work there. */
+  site: string;
+};
+/** An agent to pick, with the subdivisions (slugs) they work in. */
+export type AgentOption = { id: string; name: string; role: "SELLING" | "LEAD"; sites: string[] };
 
 /** Every inquiry, or one agent's. Newest activity first. */
 export async function getInquiries(onlyAgentId?: string): Promise<InquiryRow[]> {
@@ -75,9 +85,13 @@ export async function getInquiries(onlyAgentId?: string): Promise<InquiryRow[]> 
   });
 }
 
-/** Saleable lots in every project, for the lot pickers: project by project, in plan order. */
-export async function getLotOptions(): Promise<LotOption[]> {
-  const list = await getProjects();
+/**
+ * Saleable lots for the lot pickers: project by project, in plan order. Every project, or
+ * only the ones given (an agent's own subdivisions).
+ */
+export async function getLotOptions(only?: { id: string }[]): Promise<LotOption[]> {
+  const all = await getProjects();
+  const list = only ? all.filter((p) => only.some((o) => o.id === p.id)) : all;
   const rows = await db
     .select({ id: lots.id, code: lots.code, block: blocks.name, status: lots.status, projectId: lots.projectId })
     .from(lots)
@@ -88,16 +102,35 @@ export async function getLotOptions(): Promise<LotOption[]> {
     return rows
       .filter((r) => r.projectId === p.id)
       .sort((a, b) => (order.get(a.code) ?? 1e6) - (order.get(b.code) ?? 1e6))
-      .map(({ projectId: _, ...r }) => ({ ...r, project: p.name }));
+      .map(({ projectId: _, ...r }) => ({ ...r, project: p.name, site: p.slug }));
   });
 }
 
 export async function getActiveAgents(): Promise<AgentOption[]> {
-  return db
-    .select({ id: agents.id, name: agents.fullName })
-    .from(agents)
-    .where(eq(agents.active, true))
-    .orderBy(agents.fullName);
+  const [rows, places, list] = await Promise.all([
+    db
+      .select({ id: agents.id, name: agents.fullName, role: agents.role })
+      .from(agents)
+      .where(eq(agents.active, true))
+      .orderBy(agents.fullName),
+    db.select().from(agentProjects),
+    getProjects(),
+  ]);
+  const slug = new Map(list.map((p) => [p.id, p.slug]));
+  return rows.map((r) => ({
+    ...r,
+    sites: places.filter((p) => p.agentId === r.id).flatMap((p) => slug.get(p.projectId) ?? []),
+  }));
+}
+
+/** Whether an agent works in the subdivision a lot is in. */
+export async function agentWorksIn(agentId: string, lotId: string) {
+  const [row] = await db
+    .select({ agentId: agentProjects.agentId })
+    .from(agentProjects)
+    .innerJoin(lots, eq(lots.projectId, agentProjects.projectId))
+    .where(and(eq(agentProjects.agentId, agentId), eq(lots.id, lotId)));
+  return Boolean(row);
 }
 
 /** The agent record behind a login, if there is one. */

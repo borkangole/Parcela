@@ -9,6 +9,7 @@ import { todayInManila } from "@/lib/dates";
 import { can } from "@/lib/permissions";
 import { getAgentForUser, getInquiries, getLotOptions } from "@/lib/queries/inquiries";
 import { matchesLotCode } from "@/data/projects";
+import { getAllowedProjects } from "@/lib/project";
 import { getCommissions } from "@/lib/queries/commissions";
 import { getAuditEvents } from "@/lib/queries/people";
 import { requirePermission } from "@/lib/session";
@@ -64,7 +65,7 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
 
   const [rows, lots, params, commissions] = await Promise.all([
     getInquiries(me.id),
-    getLotOptions(),
+    getAllowedProjects().then(getLotOptions),
     searchParams,
     getCommissions({ agentId: me.id }),
   ]);

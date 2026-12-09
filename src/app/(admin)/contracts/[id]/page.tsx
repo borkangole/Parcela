@@ -44,7 +44,7 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const c = await getContract(id);
   if (!c) notFound();
-  const [events, suggestedReceipt, [commission], allBuyers] = await Promise.all([
+  const [events, suggestedReceipt, commissionRows, allBuyers] = await Promise.all([
     getAuditEvents("contract", [c.id]),
     suggestReceiptNo(),
     c.agent ? getCommissions({ contractId: c.id }) : Promise.resolve([]),
@@ -282,12 +282,13 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
                 </div>
               ) : null}
               <Pair k="Agent" v={c.agent?.fullName ?? "None (direct sale)"} />
-              {commission ? (
+              {commissionRows.map((cm) => (
                 <Pair
-                  k="Commission"
-                  v={`${peso(commission.amount)} · ${COMMISSION_STATUS_LABEL[commission.status].toLowerCase()}`}
+                  key={cm.id}
+                  k={cm.role === "LEAD" ? `Lead: ${cm.agentName}` : "Commission"}
+                  v={`${peso(cm.amount)} · ${COMMISSION_STATUS_LABEL[cm.status].toLowerCase()}`}
                 />
-              ) : null}
+              ))}
             </dl>
           </Card>
 

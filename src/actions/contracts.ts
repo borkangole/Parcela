@@ -13,6 +13,7 @@ import { dayToDate, todayInManila } from "@/lib/dates";
 import { syncCommission } from "@/lib/commission-sync";
 import { brokeUniqueRule } from "@/lib/db-errors";
 import { isOpen } from "@/lib/inquiries";
+import { agentWorksIn } from "@/lib/queries/inquiries";
 import { toCentavos } from "@/lib/money";
 import { buildSchedule, checkTerms } from "@/lib/schedule";
 import { requirePermission } from "@/lib/session";
@@ -128,6 +129,9 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
   if (d.agentId) {
     const [agent] = await db.select().from(agents).where(eq(agents.id, d.agentId));
     if (!agent || !agent.active) return { ok: false, error: "Pick an active agent, or no agent for a direct sale." };
+    if (!(await agentWorksIn(agent.id, lot.id))) {
+      return { ok: false, error: `${agent.fullName} doesn't work in this subdivision. Pick another agent, or add it on the Agents page.` };
+    }
   }
   if (picked.length) {
     const found = await db.select({ id: buyers.id }).from(buyers).where(inArray(buyers.id, picked));

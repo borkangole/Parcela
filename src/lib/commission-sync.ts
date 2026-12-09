@@ -1,8 +1,12 @@
-// Keeps each sale's commission in step with the sale. Server only; runs inside the same
+// Keeps each sale's commissions in step with the sale. Server only; runs inside the same
 // database transaction as the change that triggered it (a payment verified or voided,
 // a contract made or cancelled), so the two can never disagree.
 //
-//   sale made with an agent      → commission created, "not earned yet"
+// A sale can earn two commissions: the selling agent's, and their lead agent's override
+// when the selling agent is on a team. Both are made together, when the sale is, with the
+// rates and the lead frozen then: a later change of rate or team doesn't touch past sales.
+//
+//   sale made with an agent      → commission(s) created, "not earned yet"
 //   the rule's condition is met  → "ready to pay"
 //   a payment is voided          → back to "not earned yet" (unless already paid out)
 //   sale cancelled               → cancelled (a commission already paid out is flagged instead)
@@ -25,6 +29,7 @@ export async function defaultRule(tx: Tx | typeof db = db) {
     .values({
       name: DEFAULT_COMMISSION.name,
       rate: DEFAULT_COMMISSION.rate.toFixed(2),
+      leadRate: DEFAULT_COMMISSION.leadRate.toFixed(2),
       basis: "CONTRACT_PRICE",
       trigger: DEFAULT_COMMISSION.trigger,
       isDefault: true,
@@ -34,44 +39,71 @@ export async function defaultRule(tx: Tx | typeof db = db) {
   return created ?? (await tx.select().from(commissionRules).where(eq(commissionRules.isDefault, true)).limit(1))[0];
 }
 
+type NewCommission = { agentId: string; role: "SELLING" | "LEAD"; rate: number; own: boolean };
+
+/**
+ * Who earns what on a new sale by this agent. The seller gets their own rate, or the
+ * standard one. A lead agent selling directly gets the standard selling rate: their own
+ * rate is their override on their team. A selling agent's lead gets their override too.
+ */
+export async function commissionsFor(tx: Tx | typeof db, sellerId: string, rule: typeof commissionRules.$inferSelect) {
+  const [seller] = await tx.select().from(agents).where(eq(agents.id, sellerId));
+  if (!seller) return [];
+  const sellingOwn = seller.role === "SELLING" && seller.commissionRate != null;
+  const out: NewCommission[] = [
+    { agentId: seller.id, role: "SELLING", rate: sellingOwn ? Number(seller.commissionRate) : Number(rule.rate), own: sellingOwn },
+  ];
+  if (seller.role === "SELLING" && seller.leadAgentId) {
+    const [lead] = await tx.select().from(agents).where(eq(agents.id, seller.leadAgentId));
+    if (lead && lead.role === "LEAD" && lead.active) {
+      const leadOwn = lead.commissionRate != null;
+      const rate = leadOwn ? Number(lead.commissionRate) : Number(rule.leadRate ?? DEFAULT_COMMISSION.leadRate);
+      if (rate > 0) out.push({ agentId: lead.id, role: "LEAD", rate, own: leadOwn });
+    }
+  }
+  return out;
+}
+
 export async function syncCommission(tx: Tx, contractId: string, actorId: string | null) {
   const [c] = await tx.select().from(contracts).where(eq(contracts.id, contractId));
   if (!c || !c.agentId) return;
 
-  let [commission] = await tx.select().from(commissions).where(eq(commissions.contractId, contractId));
+  let rows = await tx.select().from(commissions).where(eq(commissions.contractId, contractId));
   const rule = await defaultRule(tx);
 
-  // A new sale with an agent: work out the commission now and freeze the rate.
-  if (!commission) {
+  // A new sale with an agent: work out the commissions now and freeze the rates.
+  if (!rows.length) {
     if (c.status === "CANCELLED") return;
-    const [agent] = await tx.select().from(agents).where(eq(agents.id, c.agentId));
-    const own = agent?.commissionRate != null; // the agent's own rate beats the standard one
-    const rate = own ? Number(agent!.commissionRate) : Number(rule.rate);
-    const amount = Math.round((cents(c.totalPrice) * rate) / 100);
-    [commission] = await tx
-      .insert(commissions)
-      .values({
-        contractId,
-        agentId: c.agentId,
-        ruleId: own ? null : rule.id,
-        rate: rate.toFixed(2),
-        basis: "CONTRACT_PRICE",
-        amount: (amount / 100).toFixed(2),
-        status: "PENDING",
-      })
-      .onConflictDoNothing()
-      .returning();
-    if (!commission) return; // someone else made it a moment ago
-    await tx.insert(auditLogs).values({
-      actorId,
-      action: "commission.created",
-      entity: "commission",
-      entityId: commission.id,
-      after: { contract: c.contractNo, rate: rate.toFixed(2), amount: (amount / 100).toFixed(2) },
-    });
+    for (const n of await commissionsFor(tx, c.agentId, rule)) {
+      const amount = Math.round((cents(c.totalPrice) * n.rate) / 100);
+      const [made] = await tx
+        .insert(commissions)
+        .values({
+          contractId,
+          agentId: n.agentId,
+          role: n.role,
+          ruleId: n.own ? null : rule.id,
+          rate: n.rate.toFixed(2),
+          basis: "CONTRACT_PRICE",
+          amount: (amount / 100).toFixed(2),
+          status: "PENDING",
+        })
+        .onConflictDoNothing()
+        .returning();
+      if (!made) continue; // someone else made it a moment ago
+      await tx.insert(auditLogs).values({
+        actorId,
+        action: "commission.created",
+        entity: "commission",
+        entityId: made.id,
+        after: { contract: c.contractNo, role: n.role, rate: n.rate.toFixed(2), amount: (amount / 100).toFixed(2) },
+      });
+    }
+    rows = await tx.select().from(commissions).where(eq(commissions.contractId, contractId));
   }
 
-  if (commission.status === "PAID") return; // paid out: nothing moves it automatically
+  const open = rows.filter((r) => r.status !== "PAID"); // paid out: nothing moves it automatically
+  if (!open.length) return;
 
   let next: "PENDING" | "ELIGIBLE" | "CANCELLED";
   if (c.status === "CANCELLED") {
@@ -90,19 +122,21 @@ export async function syncCommission(tx: Tx, contractId: string, actorId: string
     next = paidC >= needed ? "ELIGIBLE" : "PENDING";
   }
 
-  if (next === commission.status) return;
-  await tx
-    .update(commissions)
-    .set({ status: next, eligibleAt: next === "ELIGIBLE" ? new Date() : null })
-    .where(eq(commissions.id, commission.id));
-  await tx.insert(auditLogs).values({
-    actorId,
-    action: "commission.status_changed",
-    entity: "commission",
-    entityId: commission.id,
-    before: { status: commission.status },
-    after: { status: next, contract: c.contractNo },
-  });
+  for (const commission of open) {
+    if (next === commission.status) continue;
+    await tx
+      .update(commissions)
+      .set({ status: next, eligibleAt: next === "ELIGIBLE" ? new Date() : null })
+      .where(eq(commissions.id, commission.id));
+    await tx.insert(auditLogs).values({
+      actorId,
+      action: "commission.status_changed",
+      entity: "commission",
+      entityId: commission.id,
+      before: { status: commission.status },
+      after: { status: next, contract: c.contractNo },
+    });
+  }
 }
 
 /** Bring every sale's commission up to date (for older sales, or after the rule changes). */

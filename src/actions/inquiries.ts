@@ -18,7 +18,7 @@ import {
   normalizePhone,
 } from "@/lib/inquiries";
 import { can } from "@/lib/permissions";
-import { getAgentForUser } from "@/lib/queries/inquiries";
+import { agentWorksIn, getAgentForUser } from "@/lib/queries/inquiries";
 import { requirePermission } from "@/lib/session";
 
 export type InquiryResult = { ok: true; message: string; id: string } | { ok: false; error: string };
@@ -84,6 +84,15 @@ export async function saveInquiry(raw: unknown): Promise<InquiryResult> {
     const [agent] = await db.select({ id: agents.id, active: agents.active }).from(agents).where(eq(agents.id, d.agentId));
     if (!agent || !agent.active) return { ok: false, error: "Pick an active agent." };
     agentId = agent.id;
+  }
+  // The lot must be in a subdivision the agent works in.
+  if (d.lotId && agentId && !(await agentWorksIn(agentId, d.lotId))) {
+    return {
+      ok: false,
+      error: isAdmin
+        ? "That agent doesn't work in this lot's subdivision. Pick another agent or lot, or change it on the Agents page."
+        : "That lot is in a subdivision you're not assigned to. Ask the office if you should be.",
+    };
   }
 
   const result = d.id

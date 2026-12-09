@@ -175,7 +175,7 @@ export function InquiriesWorkspace({
                         {r.agentName}
                       </p>
                     </td>
-                    <td className="hidden px-3 py-3 whitespace-nowrap text-ink tabular-nums">{r.lotCode ?? <span className="text-silver">—</span>}</td>
+                    <td className="hidden px-3 py-3 whitespace-nowrap md:table-cell text-ink tabular-nums">{r.lotCode ?? <span className="text-silver">—</span>}</td>
                     <td className="hidden px-3 py-3 text-ink md:table-cell">{r.agentName}</td>
                     <td className="hidden px-3 py-3 md:table-cell">
                       <InquiryStatusBadge status={r.status} />

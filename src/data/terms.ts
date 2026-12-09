@@ -44,11 +44,13 @@ export const PROJECT_TERMS: Record<string, Partial<ContractDefaults>> = {
   },
 };
 
-// The standard commission, used when an agent has no rate of their own. PLACEHOLDER until
-// AAAC confirms. Admins can change it on the Commissions page; this is only the starting point.
+// The standard commission, used when an agent has no rate of their own. From the meeting with
+// AAAC (Dec 2026): 5% to the selling agent and 3% to their lead agent, 8% in all. Admins can
+// change both on the Commissions page; this is only the starting point.
 export const DEFAULT_COMMISSION = {
   name: "Standard",
-  rate: 5, // % of the selling price
+  rate: 5, // % of the selling price, to the agent who made the sale
+  leadRate: 3, // % of the selling price, to the selling agent's lead agent
   trigger: "ON_DOWN_PAYMENT", // earned once the down payment is fully paid
 } as const;
 

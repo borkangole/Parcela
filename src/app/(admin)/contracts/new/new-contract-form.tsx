@@ -54,7 +54,8 @@ export function NewContractForm({
 }: {
   lots: LotChoice[];
   buyers: BuyerChoice[];
-  agents: { id: string; name: string }[];
+  /** Active agents, with the subdivisions (slugs) each works in. */
+  agents: { id: string; name: string; role: "SELLING" | "LEAD"; sites: string[] }[];
   inquiry: { id: string; clientName: string; phone: string | null; agentId: string; lotId: string | null } | null;
   startLotId?: string;
   today: string;
@@ -103,6 +104,8 @@ export function NewContractForm({
   function pickLot(id: string) {
     setLotId(id);
     const next = lots.find((l) => l.id === id);
+    // An agent who doesn't work in that subdivision can't sell this lot.
+    if (next && agentId && !agents.find((a) => a.id === agentId)?.sites.includes(next.site)) setAgentId("");
     if (next?.totalPrice) setPrice(trim(Number(next.totalPrice)));
     // A lot in another subdivision brings that subdivision's standard terms.
     const d = next ? defaultsBySite[next.site] : undefined;
@@ -340,11 +343,14 @@ export function NewContractForm({
           <Field label="Agent" htmlFor="c-agent">
             <Select id="c-agent" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
               <option value="">No agent (direct sale, no commission)</option>
-              {agents.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
+              {agents
+                .filter((a) => !lot || a.sites.includes(lot.site))
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                    {a.role === "LEAD" ? " (lead agent)" : ""}
+                  </option>
+                ))}
             </Select>
           </Field>
         </Section>

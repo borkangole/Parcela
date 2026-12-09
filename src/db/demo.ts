@@ -6,9 +6,10 @@
 //   npm run db:seed
 //   npm run db:demo -- "a-password-for-the-demo-logins"
 //
-// It makes two logins, both with that password: admin@gmail.com (Admin) and agent@gmail.com
-// (an agent, Joanna Dela Cruz). Run it once, on a fresh database: it stops if the database
-// already has contracts. Never run it on the real system.
+// It makes three logins, all with that password: admin@gmail.com (Admin), agent@gmail.com (a
+// selling agent, Joanna Dela Cruz) and lead@gmail.com (her lead agent, Teresita Montano). Run
+// it once, on a fresh database: it stops if the database already has contracts. Never run it
+// on the real system.
 import "dotenv/config";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { PLANS } from "../data/projects";
@@ -18,6 +19,7 @@ import { addDays, dayToDate, daysBetween, todayInManila } from "../lib/dates";
 import { addMonths, buildSchedule } from "../lib/schedule";
 import { db } from "./index";
 import {
+  agentProjects,
   agents,
   auditLogs,
   buyers,
@@ -50,12 +52,34 @@ const BUYERS = [
   "Lorna Espiritu", "Nestor Villanueva", "Clarisse Robles", "Edgar Manalo", "Sheila Gatchalian", "Ronaldo Abad",
   "Maricel Yap", "Gilbert Soriano",
 ];
-const AGENTS = [
-  { fullName: "Joanna Dela Cruz", phone: "0917 552 1834", email: "agent@gmail.com", login: true },
-  { fullName: "Rafael Gonzaga", phone: "0918 773 4410", email: "rafael@aaac.ph", login: false },
-  { fullName: "Kristine Villareal", phone: "0927 118 9052", email: "kristine@aaac.ph", login: false },
-  { fullName: "Mark Anthony Sison", phone: "0995 640 2271", email: "mark@aaac.ph", login: false },
-  { fullName: "Liezel Tan", phone: "0966 302 7719", email: "liezel@aaac.ph", login: false },
+// Selling agents first (the sales below point at them by position), then the lead agents.
+// `lead` is the position of their lead agent; `sites` the subdivisions they work in.
+type DemoAgent = {
+  fullName: string;
+  phone: string;
+  email: string;
+  login: boolean;
+  role: "SELLING" | "LEAD";
+  lead?: number;
+  sites: string[];
+};
+const BOTH = ["costa-preciosa", "consolacion"];
+const AGENTS: DemoAgent[] = [
+  { fullName: "Joanna Dela Cruz", phone: "0917 552 1834", email: "agent@gmail.com", login: true, role: "SELLING", lead: 5, sites: BOTH },
+  { fullName: "Rafael Gonzaga", phone: "0918 773 4410", email: "rafael@aaac.ph", login: false, role: "SELLING", sites: BOTH },
+  { fullName: "Kristine Villareal", phone: "0927 118 9052", email: "kristine@aaac.ph", login: false, role: "SELLING", lead: 5, sites: BOTH },
+  {
+    fullName: "Mark Anthony Sison",
+    phone: "0995 640 2271",
+    email: "mark@aaac.ph",
+    login: false,
+    role: "SELLING",
+    lead: 5,
+    sites: ["costa-preciosa"],
+  },
+  { fullName: "Liezel Tan", phone: "0966 302 7719", email: "liezel@aaac.ph", login: false, role: "SELLING", lead: 6, sites: BOTH },
+  { fullName: "Teresita Montano", phone: "0917 806 2215", email: "lead@gmail.com", login: true, role: "LEAD", sites: BOTH },
+  { fullName: "Dante Villaflor", phone: "0928 415 6620", email: "dante@aaac.ph", login: false, role: "LEAD", sites: ["consolacion"] },
 ];
 const RATE: Record<string, number> = { "costa-preciosa": 320000, consolacion: 285000 }; // centavos per sq.m.
 
@@ -83,7 +107,7 @@ const SALES: [string, string, string, Plan, number, Scenario][] = [
   ["consolacion", "CN-14", "2026-05-23", "term", 1, "missed2"],
   ["consolacion", "CN-20", "2026-06-27", "cash", 2, "ok"],
   ["consolacion", "CN-22", "2026-07-18", "term", 0, "ok"],
-  ["consolacion", "CN-31", "2026-08-08", "dp3", 3, "ok"],
+  ["consolacion", "CN-31", "2026-08-08", "dp3", 2, "ok"],
   ["consolacion", "CN-38", "2026-09-12", "term", 1, "ok"],
   ["consolacion", "CN-44", "2026-09-26", "term", 2, "missed1"],
   ["consolacion", "CN-52", "2026-10-17", "term", 0, "ok"],
@@ -116,7 +140,7 @@ async function main() {
   console.log(`Demo data as of ${TODAY}…`);
 
   const { auth } = await import("../lib/auth");
-  // Logins: the office admin and one agent.
+  // Logins: the office admin, a selling agent and a lead agent.
   const admin = await auth.api.createUser({ body: { name: "Andrea Lim", email: "admin@gmail.com", password, role: "admin" } });
   const adminId = admin.user.id;
   const agentIds: string[] = [];
@@ -124,8 +148,18 @@ async function main() {
     const userId = a.login
       ? (await auth.api.createUser({ body: { name: a.fullName, email: a.email, password, role: "agent" } })).user.id
       : null;
-    const [row] = await db.insert(agents).values({ fullName: a.fullName, phone: a.phone, email: a.email, userId }).returning();
+    const [row] = await db
+      .insert(agents)
+      .values({ fullName: a.fullName, phone: a.phone, email: a.email, userId, role: a.role })
+      .returning();
     agentIds.push(row.id);
+    await db.insert(agentProjects).values(
+      a.sites.map((slug) => ({ agentId: row.id, projectId: projs.find((p) => p.slug === slug)!.id })),
+    );
+  }
+  // Teams: each selling agent under their lead.
+  for (const [i, a] of AGENTS.entries()) {
+    if (a.lead !== undefined) await db.update(agents).set({ leadAgentId: agentIds[a.lead] }).where(eq(agents.id, agentIds[i]));
   }
 
   // Prices on every lot, and title / tax declaration numbers.
@@ -355,8 +389,16 @@ async function main() {
     await db.transaction((tx) => syncCommission(tx, id, adminId));
   }
 
+  // A commission becomes ready on the day the down payment was paid, not the day this ran.
+  await db.execute(sql`
+    update commissions cm set eligible_at = (x.dp_due + interval '1 day')
+    from (select contract_id, max(due_date) as dp_due from installments
+          where kind in ('RESERVATION', 'DOWN_PAYMENT') group by contract_id) x
+    where x.contract_id = cm.contract_id and cm.status = 'ELIGIBLE'
+  `);
+
   // Older earned commissions paid out; a few still waiting.
-  const earned = await db.select().from(commissions).where(eq(commissions.status, "ELIGIBLE"));
+  const earned = await db.select().from(commissions).where(eq(commissions.status, "ELIGIBLE")).orderBy(commissions.eligibleAt);
   for (const [k, cm] of earned.entries()) {
     if (k % 3 === 2) continue;
     const paidAt = new Date((cm.eligibleAt ?? new Date()).getTime() + 12 * 864e5);
@@ -371,7 +413,7 @@ async function main() {
     ["Roberto Cabrera", 1, "FOLLOWING_UP", "2026-11-28", "REFERRAL", "CN-25", "Referred by Ramon Aquino. Wants a corner lot near the main road."],
     ["Cristina Mabini", 2, "NEW", "2026-12-01", "WALK_IN", null, "Walked in at the site office. OFW, buying for her parents."],
     ["Allan Pineda", 0, "NEW", "2026-11-30", "PHONE_CALL", "466-FF", "Called about prices. Sent the price list on Viber."],
-    ["Diane Fuentes", 3, "FOLLOWING_UP", "2026-12-03", "FACEBOOK", "CN-40", "Comparing with a subdivision in Oton. Follow up after payday."],
+    ["Diane Fuentes", 2, "FOLLOWING_UP", "2026-12-03", "FACEBOOK", "CN-40", "Comparing with a subdivision in Oton. Follow up after payday."],
     ["Teodoro Lim", 1, "FOLLOWING_UP", "2026-11-26", "WALK_IN", "466-HH", "Ready to reserve once his loan is approved."],
     ["Melanie Corpuz", 4, "NEW", "2026-12-02", "FACEBOOK", null, "Messaged the page. Wants a lot under ₱400,000."],
     ["Francis Ilagan", 2, "FOLLOWING_UP", "2026-12-05", "REFERRAL", "CN-47", "Second site visit done. Deciding between two lots."],
@@ -446,7 +488,7 @@ async function main() {
 
   const contractsByStatus = (await db.execute(sql`select status, count(*)::int as n from contracts group by status order by status`)).rows;
   console.log("Contracts:", Object.fromEntries(contractsByStatus.map((r) => [r.status, r.n])));
-  console.log(`Payments: ${allPayments.length}. Logins: admin@gmail.com (Admin) and agent@gmail.com (agent).`);
+  console.log(`Payments: ${allPayments.length}. Logins: admin@gmail.com (Admin), agent@gmail.com (agent), lead@gmail.com (lead agent).`);
 }
 
 main()

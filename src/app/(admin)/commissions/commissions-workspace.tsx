@@ -193,6 +193,9 @@ export function CommissionsWorkspace({
                     ) : null}
                     <td className={cn("py-3 pr-3", canPay && show === "READY" ? "pl-3" : "pl-6")}>
                       <span className={r.status === "CANCELLED" ? "" : "font-medium text-ink"}>{r.agentName}</span>
+                      {r.role === "LEAD" ? (
+                        <p className="mt-0.5 text-[0.75rem] text-grey">Lead override · sold by {r.sellerName ?? "their team"}</p>
+                      ) : null}
                       {/* On a phone the sale and its state sit under the agent */}
                       <div className="mt-0.5 space-y-1 text-[0.75rem] md:hidden">
                         <p className="text-grey">
@@ -218,6 +221,7 @@ export function CommissionsWorkspace({
                       </span>
                       <p className="mt-0.5 text-[0.75rem] text-grey">
                         {r.rate}% of {formatPeso(Math.round(r.price / 100))}
+                        {r.role === "LEAD" ? " · lead" : ""}
                         {r.ownRate ? " · own rate" : ""}
                       </p>
                     </td>
@@ -313,6 +317,7 @@ function Status({ row: r }: { row: CommissionRow }) {
 function RuleCard({ rule, canEdit }: { rule: CommissionRule; canEdit: boolean }) {
   const [editing, setEditing] = useState(false);
   const [rate, setRate] = useState(String(rule.rate));
+  const [leadRate, setLeadRate] = useState(String(rule.leadRate));
   const [trigger, setTrigger] = useState<CommissionTrigger>(rule.trigger);
   const [share, setShare] = useState(rule.triggerPercent === null ? "" : String(rule.triggerPercent));
   const [result, setResult] = useState<CommissionResult | null>(null);
@@ -320,6 +325,7 @@ function RuleCard({ rule, canEdit }: { rule: CommissionRule; canEdit: boolean })
 
   function reset() {
     setRate(String(rule.rate));
+    setLeadRate(String(rule.leadRate));
     setTrigger(rule.trigger);
     setShare(rule.triggerPercent === null ? "" : String(rule.triggerPercent));
   }
@@ -331,7 +337,8 @@ function RuleCard({ rule, canEdit }: { rule: CommissionRule; canEdit: boolean })
           <p className="font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">Standard commission</p>
           <p className="mt-1.5 text-[0.9375rem] text-ink">{describeRule(rule)}.</p>
           <p className="mt-1 text-[0.8125rem] text-grey">
-            An agent with their own rate on the Agents page gets that rate instead. Each sale keeps the rate it was made with.
+            A lead agent gets their share on every sale by the selling agents on their team. An agent with their own rate
+            on the Agents page gets that rate instead. Each sale keeps the rates it was made with.
           </p>
         </div>
         {canEdit && !editing ? (
@@ -365,6 +372,7 @@ function RuleCard({ rule, canEdit }: { rule: CommissionRule; canEdit: boolean })
             start(async () => {
               const r = await updateCommissionRule({
                 rate,
+                leadRate,
                 trigger,
                 triggerPercent: trigger === "ON_PERCENT_PAID" ? share : null,
               });
@@ -373,24 +381,17 @@ function RuleCard({ rule, canEdit }: { rule: CommissionRule; canEdit: boolean })
             });
           }}
         >
-          <div className="grid gap-4 sm:grid-cols-[9rem_1fr_9rem]">
-            <div className="space-y-1.5">
-              <label htmlFor="r-rate" className="block text-[0.8125rem] font-medium text-ink">
-                Rate
-              </label>
-              <div className="relative">
-                <Input
-                  id="r-rate"
-                  value={rate}
-                  onChange={(e) => setRate(e.target.value)}
-                  inputMode="decimal"
-                  className="h-9 pr-8 tabular-nums"
-                />
-                <span aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[0.875rem] text-grey">
-                  %
-                </span>
-              </div>
-            </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <PercentField id="r-rate" label="Selling agent" note="Of the price, to the agent who made the sale" value={rate} onChange={setRate} />
+            <PercentField
+              id="r-lead"
+              label="Lead agent"
+              note="Of the price, to the selling agent's lead, on top"
+              value={leadRate}
+              onChange={setLeadRate}
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
             <div className="space-y-1.5">
               <label htmlFor="r-trigger" className="block text-[0.8125rem] font-medium text-ink">
                 Earned when
@@ -444,6 +445,35 @@ function RuleCard({ rule, canEdit }: { rule: CommissionRule; canEdit: boolean })
         </form>
       ) : null}
     </section>
+  );
+}
+
+function PercentField({
+  id,
+  label,
+  note,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  note: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-[0.8125rem] font-medium text-ink">
+        {label}
+      </label>
+      <div className="relative">
+        <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} inputMode="decimal" className="h-9 pr-8 tabular-nums" />
+        <span aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[0.875rem] text-grey">
+          %
+        </span>
+      </div>
+      <p className="text-[0.75rem] text-grey">{note}</p>
+    </div>
   );
 }
 

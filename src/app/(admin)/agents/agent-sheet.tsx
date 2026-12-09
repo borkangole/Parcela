@@ -18,18 +18,23 @@ import { resetUserPassword, signOutUser } from "../users/actions";
 import { type AgentResult, createAgent, createAgentLogin, setAgentActive, updateAgent } from "./actions";
 
 type Reveal = { agentId: string; name: string; email: string; password: string };
+type Choice = { id: string; name: string };
+/** Lead agents to pick from, and the subdivisions, for the agent form. */
+type Places = { leads: Choice[]; projects: Choice[] };
 type Result = AgentResult | { ok: true; message: string } | { ok: false; error: string };
 
 export function AgentSheet({
   mode,
   agent,
   events,
+  places,
   onClose,
   onCreated,
 }: {
   mode: "new" | "edit" | "closed";
   agent: AgentRow | null;
   events: AuditEvent[];
+  places: Places;
   onClose: () => void;
   onCreated: (agentId: string) => void;
 }) {
@@ -53,6 +58,7 @@ export function AgentSheet({
         {mode === "new" ? (
           <NewAgent
             headingRef={heading}
+            places={places}
             onCreated={(id, r) => {
               if (r) setReveal({ agentId: id, ...r });
               onCreated(id);
@@ -63,6 +69,7 @@ export function AgentSheet({
             key={agent.id}
             agent={agent}
             events={events}
+            places={places}
             headingRef={heading}
             reveal={reveal?.agentId === agent.id ? reveal : null}
             onReveal={(r) => setReveal({ agentId: agent.id, ...r })}
@@ -83,14 +90,25 @@ export function AgentSheet({
 
 function NewAgent({
   headingRef,
+  places,
   onCreated,
 }: {
   headingRef: React.RefObject<HTMLElement | null>;
+  places: Places;
   onCreated: (id: string, reveal: Omit<Reveal, "agentId"> | null) => void;
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [fields, setFields] = useState({ fullName: "", phone: "", email: "", commissionRate: "" });
+  const [fields, setFields] = useState<Fields>({
+    fullName: "",
+    phone: "",
+    email: "",
+    commissionRate: "",
+    role: "SELLING",
+    leadAgentId: "",
+    // One subdivision: pick it for them. Two or more: the admin chooses.
+    projectIds: places.projects.length === 1 ? [places.projects[0].id] : [],
+  });
   const [login, setLogin] = useState(true);
   const [password, setPassword] = useState(() => generatePassword());
 
@@ -115,12 +133,12 @@ function NewAgent({
           Add an agent
         </SheetTitle>
         <SheetDescription className="mt-2 text-[0.875rem] text-grey">
-          Someone who sells Costa Preciosa lots and earns commission.
+          A selling agent, who sells lots, or a lead agent, who heads a team of them.
         </SheetDescription>
       </header>
 
       <div className="space-y-5 border-b border-border/80 px-6 py-6">
-        <AgentFields value={fields} onChange={setFields} autoFocusName />
+        <AgentFields value={fields} onChange={setFields} places={places} autoFocusName />
       </div>
 
       <div className="space-y-4 border-b border-border/80 px-6 py-6">
@@ -160,12 +178,14 @@ function NewAgent({
 function AgentDetails({
   agent,
   events,
+  places,
   headingRef,
   reveal,
   onReveal,
 }: {
   agent: AgentRow;
   events: AuditEvent[];
+  places: Places;
   headingRef: React.RefObject<HTMLElement | null>;
   reveal: Reveal | null;
   onReveal: (r: Omit<Reveal, "agentId">) => void;
@@ -178,6 +198,8 @@ function AgentDetails({
           {agent.fullName}
         </SheetTitle>
         <SheetDescription className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.875rem] text-grey">
+          <span className="text-ink">{agent.role === "LEAD" ? "Lead agent" : "Selling agent"}</span>
+          <span aria-hidden>·</span>
           <LoginBadge agent={agent} />
           <span aria-hidden>·</span>
           <span>Added {formatLongDate(new Date(agent.createdAt))}</span>
@@ -190,7 +212,11 @@ function AgentDetails({
         </div>
       ) : null}
 
-      <Details key={[agent.fullName, agent.phone, agent.email, agent.commissionRate].join("|")} agent={agent} />
+      <Details
+        key={[agent.fullName, agent.phone, agent.email, agent.commissionRate, agent.role, agent.leadAgentId, agent.projectIds.join()].join("|")}
+        agent={agent}
+        places={places}
+      />
       <Login agent={agent} onReveal={onReveal} />
       <Activity agent={agent} />
       <Status agent={agent} />
@@ -199,17 +225,23 @@ function AgentDetails({
   );
 }
 
-function Details({ agent }: { agent: AgentRow }) {
+function Details({ agent, places }: { agent: AgentRow; places: Places }) {
   const [pending, start] = useTransition();
   const [result, setResult] = useState<Result | null>(null);
-  const initial = {
+  const initial: Fields = {
     fullName: agent.fullName,
     phone: agent.phone ?? "",
     email: agent.email ?? "",
     commissionRate: agent.commissionRate ? String(Number(agent.commissionRate)) : "",
+    role: agent.role,
+    leadAgentId: agent.leadAgentId ?? "",
+    projectIds: agent.projectIds,
   };
   const [fields, setFields] = useState(initial);
-  const dirty = (Object.keys(initial) as (keyof typeof initial)[]).some((k) => fields[k].trim() !== initial[k]);
+  const dirty =
+    (["fullName", "phone", "email", "commissionRate", "leadAgentId"] as const).some((k) => fields[k].trim() !== initial[k]) ||
+    fields.role !== initial.role ||
+    [...fields.projectIds].sort().join() !== [...initial.projectIds].sort().join();
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -219,7 +251,13 @@ function Details({ agent }: { agent: AgentRow }) {
 
   return (
     <form onSubmit={submit} className="space-y-5 border-b border-border/80 px-6 py-6">
-      <AgentFields value={fields} onChange={setFields} emailNote={agent.userId ? "They sign in with this email." : undefined} />
+      <AgentFields
+        value={fields}
+        onChange={setFields}
+        places={{ ...places, leads: places.leads.filter((l) => l.id !== agent.id) }}
+        teamSize={agent.teamSize}
+        emailNote={agent.userId ? "They sign in with this email." : undefined}
+      />
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={!dirty || pending}>
           {pending ? "Saving…" : "Save changes"}
@@ -408,20 +446,39 @@ function Status({ agent }: { agent: AgentRow }) {
 
 // ─────────────────────────── Pieces ───────────────────────────
 
-type Fields = { fullName: string; phone: string; email: string; commissionRate: string };
+type Fields = {
+  fullName: string;
+  phone: string;
+  email: string;
+  commissionRate: string;
+  role: "SELLING" | "LEAD";
+  leadAgentId: string;
+  projectIds: string[];
+};
 
 function AgentFields({
   value,
   onChange,
+  places,
+  teamSize = 0,
   autoFocusName,
   emailNote,
 }: {
   value: Fields;
   onChange: (v: Fields) => void;
+  places: Places;
+  teamSize?: number;
   autoFocusName?: boolean;
   emailNote?: string;
 }) {
-  const set = (k: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...value, [k]: e.target.value });
+  const set = (k: "fullName" | "phone" | "email" | "commissionRate") => (e: React.ChangeEvent<HTMLInputElement>) =>
+    onChange({ ...value, [k]: e.target.value });
+  const lead = value.role === "LEAD";
+  const toggleProject = (id: string) =>
+    onChange({
+      ...value,
+      projectIds: value.projectIds.includes(id) ? value.projectIds.filter((p) => p !== id) : [...value.projectIds, id],
+    });
   return (
     <>
       <Field label="Full name" htmlFor="agent-name">
@@ -431,26 +488,107 @@ function AgentFields({
         <Field label="Phone" htmlFor="agent-phone">
           <Input id="agent-phone" type="tel" value={value.phone} onChange={set("phone")} placeholder="0917 123 4567" className="h-9" />
         </Field>
-        <Field label="Commission rate" htmlFor="agent-rate">
-          <div className="relative">
-            <Input
-              id="agent-rate"
-              value={value.commissionRate}
-              onChange={set("commissionRate")}
-              inputMode="decimal"
-              placeholder="Default"
-              className="h-9 pr-7 tabular-nums"
-            />
-            <span aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[0.875rem] text-grey">
-              %
-            </span>
-          </div>
+        <Field label="Email" htmlFor="agent-email" note={emailNote}>
+          <Input id="agent-email" type="email" value={value.email} onChange={set("email")} placeholder="name@example.com" className="h-9" />
         </Field>
       </div>
-      <Field label="Email" htmlFor="agent-email" note={emailNote}>
-        <Input id="agent-email" type="email" value={value.email} onChange={set("email")} placeholder="name@example.com" className="h-9" />
+
+      {/* What kind of agent, and whose team */}
+      <fieldset className="space-y-2">
+        <legend className="text-[0.8125rem] font-medium text-ink">Type</legend>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup">
+          {(
+            [
+              ["SELLING", "Selling agent", "Sells lots to buyers"],
+              ["LEAD", "Lead agent", "Heads a team of selling agents"],
+            ] as const
+          ).map(([role, name, note]) => (
+            <label
+              key={role}
+              className={cn(
+                "cursor-pointer rounded-md border px-3 py-2.5 transition-colors",
+                value.role === role ? "border-ink bg-muted/60" : "border-border/80 hover:border-ink/40",
+              )}
+            >
+              <input
+                type="radio"
+                name="agent-role"
+                value={role}
+                checked={value.role === role}
+                onChange={() => onChange({ ...value, role, leadAgentId: role === "LEAD" ? "" : value.leadAgentId })}
+                className="sr-only"
+              />
+              <span className="block text-[0.8125rem] font-medium text-ink">{name}</span>
+              <span className="block text-[0.75rem] text-grey">{note}</span>
+            </label>
+          ))}
+        </div>
+        {lead && teamSize > 0 ? (
+          <p className="text-[0.75rem] text-grey">
+            {teamSize === 1 ? "One selling agent is" : `${teamSize} selling agents are`} on their team.
+          </p>
+        ) : null}
+      </fieldset>
+
+      {!lead ? (
+        <Field label="Lead agent" htmlFor="agent-lead" note="Their lead earns an override on every sale they make.">
+          <select
+            id="agent-lead"
+            value={value.leadAgentId}
+            onChange={(e) => onChange({ ...value, leadAgentId: e.target.value })}
+            className="h-9 w-full rounded-md border border-input bg-transparent px-2.5 text-[0.875rem] text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <option value="">No lead (not on a team)</option>
+            {places.leads.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
+
+      <fieldset className="space-y-2">
+        <legend className="text-[0.8125rem] font-medium text-ink">Works in</legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {places.projects.map((p) => (
+            <label key={p.id} className="flex cursor-pointer items-center gap-2 text-[0.875rem] text-ink">
+              <input
+                type="checkbox"
+                checked={value.projectIds.includes(p.id)}
+                onChange={() => toggleProject(p.id)}
+                className="size-4 accent-ink"
+              />
+              {p.name}
+            </label>
+          ))}
+        </div>
+        <p className="text-[0.75rem] text-grey">They see and sell lots only in these subdivisions.</p>
+      </fieldset>
+
+      <Field
+        label={lead ? "Override rate" : "Commission rate"}
+        htmlFor="agent-rate"
+        note={
+          lead
+            ? "Of the price, on each sale by their team. Leave empty for the standard lead rate."
+            : "Of the price, on each sale they make. Leave empty for the standard rate."
+        }
+      >
+        <div className="relative w-36">
+          <Input
+            id="agent-rate"
+            value={value.commissionRate}
+            onChange={set("commissionRate")}
+            inputMode="decimal"
+            placeholder="Standard"
+            className="h-9 pr-7 tabular-nums"
+          />
+          <span aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[0.875rem] text-grey">
+            %
+          </span>
+        </div>
       </Field>
-      <p className="-mt-2 text-[0.75rem] text-grey">Leave the rate empty to use the default commission rule.</p>
     </>
   );
 }

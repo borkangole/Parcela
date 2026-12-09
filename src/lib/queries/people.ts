@@ -2,7 +2,7 @@
 import "server-only";
 import { and, desc, eq, inArray, max, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { agents, auditLogs, contracts, inquiries, session, user } from "@/db/schema";
+import { agentProjects, agents, auditLogs, contracts, inquiries, session, user } from "@/db/schema";
 
 export type LoginState = "NONE" | "ACTIVE" | "DEACTIVATED";
 
@@ -11,6 +11,15 @@ export type AgentRow = {
   fullName: string;
   phone: string | null;
   email: string | null;
+  /** SELLING makes sales; LEAD heads a team of selling agents and earns an override on their sales. */
+  role: "SELLING" | "LEAD";
+  /** A selling agent's lead agent, if they're on a team. */
+  leadAgentId: string | null;
+  leadName: string | null;
+  /** How many active selling agents a lead agent has on their team. */
+  teamSize: number;
+  /** The subdivisions they work in (project ids), as an admin assigned them. */
+  projectIds: string[];
   /** Percent as stored ("5.00"), or null to use the commission rule. */
   commissionRate: string | null;
   active: boolean;
@@ -73,6 +82,8 @@ export async function getAgents(): Promise<AgentRow[]> {
       phone: agents.phone,
       email: agents.email,
       commissionRate: agents.commissionRate,
+      role: agents.role,
+      leadAgentId: agents.leadAgentId,
       active: agents.active,
       userId: agents.userId,
       banned: user.banned,
@@ -87,12 +98,19 @@ export async function getAgents(): Promise<AgentRow[]> {
     .leftJoin(inquiryCounts, eq(inquiryCounts.agentId, agents.id))
     .leftJoin(saleCounts, eq(saleCounts.agentId, agents.id))
     .orderBy(desc(agents.active), agents.fullName);
+  const assigned = await db.select({ agentId: agentProjects.agentId, projectId: agentProjects.projectId }).from(agentProjects);
 
+  const nameOf = new Map(rows.map((r) => [r.id, r.fullName]));
   return rows.map((r) => ({
     id: r.id,
     fullName: r.fullName,
     phone: r.phone,
     email: r.email,
+    role: r.role,
+    leadAgentId: r.leadAgentId,
+    leadName: r.leadAgentId ? (nameOf.get(r.leadAgentId) ?? null) : null,
+    teamSize: rows.filter((x) => x.leadAgentId === r.id && x.active).length,
+    projectIds: assigned.filter((a) => a.agentId === r.id).map((a) => a.projectId),
     commissionRate: r.commissionRate,
     active: r.active,
     userId: r.userId,

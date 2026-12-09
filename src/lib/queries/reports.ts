@@ -503,7 +503,7 @@ async function commissionsReport(p: Period, ids?: string[]): Promise<Report> {
           .sort((a, b) => (a.paidOn ?? "").localeCompare(b.paidOn ?? ""))
           .map((c) => ({
             date: c.paidOn,
-            agent: c.agentName,
+            agent: c.role === "LEAD" ? `${c.agentName} (lead)` : c.agentName,
             contract: c.contractNo,
             lot: c.lotCode,
             buyer: c.buyerName,

@@ -13,7 +13,15 @@ import { AgentSheet, LoginBadge } from "./agent-sheet";
 
 type Show = "ACTIVE" | "DEACTIVATED";
 
-export function AgentsWorkspace({ agents, events }: { agents: AgentRow[]; events: AuditEvent[] }) {
+export function AgentsWorkspace({
+  agents,
+  events,
+  projects,
+}: {
+  agents: AgentRow[];
+  events: AuditEvent[];
+  projects: { id: string; name: string }[];
+}) {
   const [show, setShow] = useState<Show>("ACTIVE");
   const [query, setQuery] = useState("");
   // "new" = the add form; an id = that agent; null = closed.
@@ -35,6 +43,13 @@ export function AgentsWorkspace({ agents, events }: { agents: AgentRow[]; events
   );
 
   const openAgent = open && open !== "new" ? (agents.find((a) => a.id === open) ?? null) : null;
+  const places = {
+    leads: agents.filter((a) => a.role === "LEAD" && a.active).map((a) => ({ id: a.id, name: a.fullName })),
+    projects,
+  };
+  const projectName = new Map(projects.map((p) => [p.id, p.name]));
+  const worksIn = (a: AgentRow) =>
+    a.projectIds.length === projects.length ? "All subdivisions" : a.projectIds.map((id) => projectName.get(id) ?? "").join(", ");
 
   return (
     <>
@@ -74,7 +89,9 @@ export function AgentsWorkspace({ agents, events }: { agents: AgentRow[]; events
               <thead>
                 <tr className="border-b border-border/80 text-left font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">
                   <th className="py-3 pr-3 pl-6 font-normal">Agent</th>
-                  <th className="hidden px-3 py-3 font-normal md:table-cell">Phone</th>
+                  <th className="hidden px-3 py-3 font-normal md:table-cell">Team</th>
+                  <th className="hidden px-3 py-3 font-normal lg:table-cell">Works in</th>
+                  <th className="hidden px-3 py-3 font-normal xl:table-cell">Phone</th>
                   <th className="hidden px-3 py-3 text-right font-normal md:table-cell">Commission</th>
                   <th className="hidden px-3 py-3 text-right font-normal md:table-cell">Inquiries</th>
                   <th className="px-3 py-3 text-right font-normal">Sales</th>
@@ -103,9 +120,28 @@ export function AgentsWorkspace({ agents, events }: { agents: AgentRow[]; events
                         {a.fullName}
                       </button>
                       <p className="mt-0.5 truncate text-[0.75rem] text-grey">{a.email ?? "No email"}</p>
-                      {a.phone ? <p className="text-[0.75rem] text-grey tabular-nums md:hidden">{a.phone}</p> : null}
+                      <p className="text-[0.75rem] text-grey md:hidden">
+                        {a.role === "LEAD" ? "Lead agent" : a.leadName ? `${a.leadName}'s team` : "Selling agent"} · {worksIn(a)}
+                      </p>
                     </td>
-                    <td className="hidden px-3 py-3 text-ink tabular-nums md:table-cell">{a.phone ?? <span className="text-silver">—</span>}</td>
+                    <td className="hidden px-3 py-3 md:table-cell">
+                      {a.role === "LEAD" ? (
+                        <>
+                          <span className="inline-flex items-center rounded-sm bg-ink px-1.5 py-0.5 text-[0.6875rem] font-medium text-white">
+                            Lead
+                          </span>
+                          <p className="mt-0.5 text-[0.75rem] text-grey">
+                            {a.teamSize === 0 ? "No team yet" : `${a.teamSize} ${a.teamSize === 1 ? "agent" : "agents"}`}
+                          </p>
+                        </>
+                      ) : a.leadName ? (
+                        <span className="text-ink">{a.leadName}</span>
+                      ) : (
+                        <span className="text-grey">No lead</span>
+                      )}
+                    </td>
+                    <td className="hidden px-3 py-3 text-ink lg:table-cell">{worksIn(a) || <span className="text-cherry">None</span>}</td>
+                    <td className="hidden px-3 py-3 text-ink tabular-nums xl:table-cell">{a.phone ?? <span className="text-silver">—</span>}</td>
                     <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell">
                       {a.commissionRate ? (
                         <span className="text-ink">{Number(a.commissionRate)}%</span>
@@ -136,6 +172,7 @@ export function AgentsWorkspace({ agents, events }: { agents: AgentRow[]; events
         mode={open === "new" ? "new" : open ? "edit" : "closed"}
         agent={openAgent}
         events={openAgent ? events.filter((e) => e.entityId === openAgent.id) : []}
+        places={places}
         onClose={() => setOpen(null)}
         onCreated={(id) => setOpen(id)}
       />

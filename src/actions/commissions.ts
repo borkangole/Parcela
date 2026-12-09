@@ -107,6 +107,10 @@ export async function undoCommissionPayout(raw: unknown): Promise<CommissionResu
 const Rule = z
   .object({
     rate: z.coerce.number().min(0, "The rate can't be negative.").max(20, "That rate looks too high (over 20%)."),
+    leadRate: z.coerce
+      .number()
+      .min(0, "The lead agent's rate can't be negative.")
+      .max(20, "The lead agent's rate looks too high (over 20%)."),
     trigger: z.enum(COMMISSION_TRIGGERS),
     triggerPercent: z.coerce.number().min(1).max(100).nullable(),
   })
@@ -120,13 +124,19 @@ export async function updateCommissionRule(raw: unknown): Promise<CommissionResu
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form." };
   const next = {
     rate: parsed.data.rate.toFixed(2),
+    leadRate: parsed.data.leadRate.toFixed(2),
     trigger: parsed.data.trigger,
     triggerPercent: parsed.data.trigger === "ON_PERCENT_PAID" ? parsed.data.triggerPercent!.toFixed(2) : null,
   };
 
   const rule = await defaultRule();
-  const before = { rate: rule.rate, trigger: rule.trigger, triggerPercent: rule.triggerPercent };
-  if (before.rate === next.rate && before.trigger === next.trigger && before.triggerPercent === next.triggerPercent) {
+  const before = { rate: rule.rate, leadRate: rule.leadRate, trigger: rule.trigger, triggerPercent: rule.triggerPercent };
+  if (
+    before.rate === next.rate &&
+    before.leadRate === next.leadRate &&
+    before.trigger === next.trigger &&
+    before.triggerPercent === next.triggerPercent
+  ) {
     return { ok: true, message: "Nothing changed." };
   }
   await db.transaction(async (tx) => {
@@ -145,7 +155,7 @@ export async function updateCommissionRule(raw: unknown): Promise<CommissionResu
   if (whenChanged) await syncAllCommissions(user.id);
   refresh();
   const notes = [
-    before.rate !== next.rate ? "The new rate applies to sales made from now on." : "",
+    before.rate !== next.rate || before.leadRate !== next.leadRate ? "New rates apply to sales made from now on." : "",
     whenChanged ? "Unpaid commissions were checked against the new condition." : "",
   ];
   return { ok: true, message: ["Saved.", ...notes].filter(Boolean).join(" ") };

@@ -35,6 +35,9 @@ export function MyCommissions({ rows }: { rows: CommissionRow[] }) {
               <p className="truncate text-ink">
                 Lot {r.lotCode} · {r.buyerName}
               </p>
+              {r.role === "LEAD" ? (
+                <p className="truncate text-[0.75rem] text-grey">Your team&apos;s sale, by {r.sellerName ?? "a team member"}</p>
+              ) : null}
               <p className="mt-0.5 text-[0.75rem] text-grey">
                 {r.status === "PAID" && r.paidOn
                   ? `Paid ${formatDay(r.paidOn)}`

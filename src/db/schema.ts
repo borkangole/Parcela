@@ -21,6 +21,7 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
 import type { ContractDefaults } from "../lib/contract-defaults";
@@ -111,6 +112,10 @@ export const lots = pgTable(
 
 // ─────────────────────────── People ───────────────────────────
 
+// A selling agent finds buyers and earns the selling commission. A lead agent heads a team of
+// selling agents and earns an override on every sale their team makes.
+export const agentRole = pgEnum("agent_role", ["SELLING", "LEAD"]);
+
 export const agents = pgTable("agents", {
   id: id(),
   // The agent's login account. Empty until an admin creates a login for this agent.
@@ -120,12 +125,31 @@ export const agents = pgTable("agents", {
   fullName: text("full_name").notNull(),
   phone: text("phone"),
   email: text("email").unique(),
-  // This agent's own rate, e.g. 5.00 = 5%. Leave empty to use the commission rule's rate.
+  role: agentRole("role").notNull().default("SELLING"),
+  // A selling agent's lead agent, if they're on a team. Always a lead agent; leads have none.
+  leadAgentId: text("lead_agent_id").references((): AnyPgColumn => agents.id),
+  // This agent's own rate, e.g. 5.00 = 5%. Leave empty to use the commission rule's rate:
+  // for a selling agent their selling rate, for a lead agent their override on team sales.
   commissionRate: percent("commission_rate"),
   active: boolean("active").notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+// Which subdivisions an agent works in, set by an admin. An agent sees and sells only these.
+export const agentProjects = pgTable(
+  "agent_projects",
+  {
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.agentId, t.projectId] }), index("agent_projects_project_idx").on(t.projectId)],
+);
 
 // Buyers are records only. They never log in.
 export const buyers = pgTable("buyers", {
@@ -339,7 +363,9 @@ export const commissionTrigger = pgEnum("commission_trigger", [
 export const commissionRules = pgTable("commission_rules", {
   id: id(),
   name: text("name").notNull().unique(), // "Standard"
-  rate: percent("rate").notNull(), // e.g. 3.00 = 3%
+  rate: percent("rate").notNull(), // the selling agent's share, e.g. 5.00 = 5%
+  // The lead agent's override on each sale their team makes, e.g. 3.00 = 3%.
+  leadRate: percent("lead_rate"),
   basis: commissionBasis("basis").notNull().default("CONTRACT_PRICE"),
   trigger: commissionTrigger("trigger").notNull().default("ON_DOWN_PAYMENT"),
   triggerPercent: percent("trigger_percent"), // only for ON_PERCENT_PAID
@@ -352,6 +378,9 @@ export const commissionRules = pgTable("commission_rules", {
 // PENDING = sale made, conditions not met yet · ELIGIBLE = earned, ready to pay · PAID
 export const commissionStatus = pgEnum("commission_status", ["PENDING", "ELIGIBLE", "PAID", "CANCELLED"]);
 
+// SELLING = the agent who made the sale · LEAD = their lead agent's override on it
+export const commissionRole = pgEnum("commission_role", ["SELLING", "LEAD"]);
+
 export const commissions = pgTable(
   "commissions",
   {
@@ -362,6 +391,7 @@ export const commissions = pgTable(
     agentId: text("agent_id")
       .notNull()
       .references(() => agents.id),
+    role: commissionRole("role").notNull().default("SELLING"),
     ruleId: text("rule_id").references(() => commissionRules.id),
     // Copied from the rule when the sale is made, so a later policy change
     // doesn't change commissions on deals that already happened.
@@ -374,8 +404,8 @@ export const commissions = pgTable(
     paymentReference: text("payment_reference"),
     createdAt: createdAt(),
   },
-  // One commission per sale.
-  (t) => [uniqueIndex("commissions_contract_unique").on(t.contractId)],
+  // One commission per sale for the selling agent, and one for their lead.
+  (t) => [uniqueIndex("commissions_contract_role_unique").on(t.contractId, t.role)],
 );
 
 // ─────────────────────────── Calendar ───────────────────────────

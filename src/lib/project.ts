@@ -4,7 +4,8 @@ import "server-only";
 import { and, asc, count, eq } from "drizzle-orm";
 import { cache } from "react";
 import { db } from "@/db";
-import { lots, projects, userSettings } from "@/db/schema";
+import { agentProjects, agents, lots, projects, userSettings } from "@/db/schema";
+import { can } from "@/lib/permissions";
 import { requireUser } from "@/lib/session";
 import type { Placement, ProjectPlan } from "@/data/plan-types";
 import { planFor } from "@/data/projects";
@@ -50,9 +51,24 @@ export const getMySubdivisions = cache(async (): Promise<string[]> => {
   return row?.subdivisions ?? [];
 });
 
-/** The subdivisions this person sees: the ones they picked, or every one. */
+/**
+ * The subdivisions this person may see at all. Admins: every one. An agent: the ones an admin
+ * assigned them to on the Agents page (none, until they're assigned).
+ */
+export const getAllowedProjects = cache(async (): Promise<ProjectRef[]> => {
+  const [me, list] = await Promise.all([requireUser(), getProjects()]);
+  if (can(me.role, { agent: ["manage"] })) return list;
+  const rows = await db
+    .select({ projectId: agentProjects.projectId })
+    .from(agentProjects)
+    .innerJoin(agents, eq(agents.id, agentProjects.agentId))
+    .where(eq(agents.userId, me.id));
+  return list.filter((p) => rows.some((r) => r.projectId === p.id));
+});
+
+/** The subdivisions this person sees: the ones they picked (of those allowed), or all allowed. */
 export const getShownProjects = cache(async (): Promise<ProjectRef[]> => {
-  const [list, picked] = await Promise.all([getProjects(), getMySubdivisions()]);
+  const [list, picked] = await Promise.all([getAllowedProjects(), getMySubdivisions()]);
   const chosen = list.filter((p) => picked.includes(p.slug));
   return chosen.length ? chosen : list;
 });
@@ -63,10 +79,16 @@ export async function getShownProjectIds(): Promise<string[] | undefined> {
   return shown.length === list.length ? undefined : shown.map((p) => p.id);
 }
 
+/** The ids of the subdivisions this person may see; undefined for every one (no filter needed). */
+export async function getAllowedProjectIds(): Promise<string[] | undefined> {
+  const [list, allowed] = await Promise.all([getProjects(), getAllowedProjects()]);
+  return allowed.length === list.length ? undefined : allowed.map((p) => p.id);
+}
+
 /** For the picker in Settings: every subdivision with its number of lots for sale. */
 export async function getSubdivisionOptions() {
   const [list, counts] = await Promise.all([
-    getProjects(),
+    getAllowedProjects(),
     db
       .select({ projectId: lots.projectId, n: count() })
       .from(lots)

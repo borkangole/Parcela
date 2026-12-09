@@ -129,8 +129,11 @@ const AGENT_FIELD: Record<string, string> = {
 export function describeAgentEvent(e: AuditEntry): string {
   const after = e.after ?? {};
   switch (e.action) {
-    case "agent.created":
-      return after.login ? "Added, with a login" : "Added";
+    case "agent.created": {
+      const what = after.role === "LEAD" ? "Added as a lead agent" : after.lead ? `Added to ${s(after.lead)}'s team` : "Added";
+      const where = Array.isArray(after.subdivisions) ? `, in ${(after.subdivisions as string[]).join(" and ")}` : "";
+      return `${what}${where}${after.login ? ", with a login" : ""}`;
+    }
     case "agent.login_created":
       return `Login created for ${s(after.email)}`;
     case "agent.deactivated":
@@ -142,6 +145,9 @@ export function describeAgentEvent(e: AuditEntry): string {
         Object.keys(after)
           .map((k) => {
             if (k === "commissionRate") return after[k] ? `commission rate set to ${Number(after[k])}%` : "commission rate set to default";
+            if (k === "role") return after[k] === "LEAD" ? "made a lead agent" : "made a selling agent";
+            if (k === "lead") return after[k] ? `now on ${s(after[k])}'s team` : "no longer on a team";
+            if (k === "subdivisions") return `works in ${(after[k] as string[]).join(" and ")}`;
             return after[k] ? `${AGENT_FIELD[k] ?? k} changed` : `${AGENT_FIELD[k] ?? k} removed`;
           })
           .join(", "),
@@ -187,7 +193,7 @@ export function describeCommissionEvent(e: AuditEntry): string {
   const before = e.before ?? {};
   switch (e.action) {
     case "commission.created":
-      return `Commission set up: ${s(after.rate)}%, ${peso(after.amount)}`;
+      return `${after.role === "LEAD" ? "Lead agent's override" : "Commission"} set up: ${s(after.rate)}%, ${peso(after.amount)}`;
     case "commission.status_changed":
       return `${COMMISSION_STATUS_LABEL[before.status as CommissionStatus] ?? s(before.status)} → ${
         COMMISSION_STATUS_LABEL[after.status as CommissionStatus] ?? s(after.status)
@@ -198,7 +204,10 @@ export function describeCommissionEvent(e: AuditEntry): string {
       return `Payout undone: ${s(after.reason)}`;
     case "commission_rule.updated": {
       const parts: string[] = [];
-      if (before.rate !== after.rate) parts.push(`rate ${s(before.rate)}% → ${s(after.rate)}%`);
+      if (before.rate !== after.rate) parts.push(`selling rate ${s(before.rate)}% → ${s(after.rate)}%`);
+      if ("leadRate" in after && before.leadRate !== after.leadRate) {
+        parts.push(`lead agent rate ${s(before.leadRate ?? "none")}% → ${s(after.leadRate)}%`);
+      }
       if (before.trigger !== after.trigger || before.triggerPercent !== after.triggerPercent) {
         const when =
           after.trigger === "ON_PERCENT_PAID"

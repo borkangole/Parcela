@@ -10,7 +10,7 @@ import { can } from "@/lib/permissions";
 import { getCalendarItems, getInquiryChoices } from "@/lib/queries/calendar";
 import { getAgentForUser, getLotOptions } from "@/lib/queries/inquiries";
 import { requirePermission } from "@/lib/session";
-import { getShownProjectIds } from "@/lib/project";
+import { getAllowedProjects, getShownProjectIds } from "@/lib/project";
 import { AgentCalendar } from "./agent-calendar";
 
 export const metadata: Metadata = { title: "My calendar | Parcela" };
@@ -60,7 +60,7 @@ async function Calendar() {
       projectIds: await getShownProjectIds(),
     }),
     getInquiryChoices(me.id),
-    getLotOptions(),
+    getAllowedProjects().then(getLotOptions),
   ]);
 
   return (
