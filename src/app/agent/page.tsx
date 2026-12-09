@@ -11,10 +11,12 @@ import { getAgentForUser, getInquiries, getLotOptions } from "@/lib/queries/inqu
 import { matchesLotCode } from "@/data/projects";
 import { getAllowedProjects } from "@/lib/project";
 import { getCommissions } from "@/lib/queries/commissions";
+import { getEndingReservations } from "@/lib/queries/dashboard";
 import { getAuditEvents } from "@/lib/queries/people";
 import { requirePermission } from "@/lib/session";
 import { MyCommissions } from "./my-commissions";
 import { MyInquiries } from "./my-inquiries";
+import { MyReservations } from "./my-reservations";
 
 export const metadata: Metadata = { title: "My inquiries | Parcela" };
 
@@ -63,11 +65,13 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
     );
   }
 
-  const [rows, lots, params, commissions] = await Promise.all([
+  const today = todayInManila();
+  const [rows, lots, params, commissions, ending] = await Promise.all([
     getInquiries(me.id),
     getAllowedProjects().then(getLotOptions),
     searchParams,
     getCommissions({ agentId: me.id }),
+    getEndingReservations(today, { agentId: me.id }),
   ]);
   const events = await getAuditEvents(
     "inquiry",
@@ -84,9 +88,10 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
         inquiries={rows}
         events={events}
         lots={lots}
-        today={todayInManila()}
+        today={today}
         startLotId={startLot?.status === "AVAILABLE" ? startLot.id : undefined}
         startOpenId={typeof params.open === "string" && rows.some((r) => r.id === params.open) ? params.open : undefined}
+        reminders={<MyReservations rows={ending} agentFirstName={firstName} />}
       />
       <MyCommissions rows={commissions} />
     </div>

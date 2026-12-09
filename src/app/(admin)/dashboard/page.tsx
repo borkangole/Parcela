@@ -9,14 +9,15 @@ import type { MapSite } from "@/components/lots/site-map";
 import { AllSitesMapPanel } from "@/components/lots/site-map-panel";
 import { STATUS_LABEL, StatusSwatch } from "@/components/lots/lot-status";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatLongDate, formatNumber, formatPeso, formatShortDate } from "@/lib/format";
+import { formatLongDate, formatNumber, formatPeso, formatPesoExact } from "@/lib/format";
 import { type LotStatus } from "@/components/lots/lot-status";
 import { formatDay, todayInManila } from "@/lib/dates";
 import { getShownProjectIds, getShownProjects } from "@/lib/project";
 import { getContracts, getUpcomingDue, getWaitingPayments } from "@/lib/queries/contracts";
 import {
   getFollowUpsDue,
-  getLapsedReservations,
+  getEndingReservations,
+  getTopAgents,
   getLedger,
   getMonthlyTrend,
   getProjectLots,
@@ -52,14 +53,15 @@ async function Dashboard() {
       </Panel>
     );
   }
-  const [ledger, due, trend, followUps, lapsed, waiting, contractRows] = await Promise.all([
+  const [ledger, due, trend, followUps, reservations, waiting, contractRows, top] = await Promise.all([
     getLedger(ids),
     getUpcomingDue(ids, 7),
     getMonthlyTrend(ids),
     getFollowUpsDue(today),
-    getLapsedReservations(today, ids),
+    getEndingReservations(today, { projectIds: ids }),
     getWaitingPayments(ids),
     getContracts({ projectIds: ids }),
+    getTopAgents(today, ids),
   ]);
   // Missed payments in a row, from the Contract to Sell: 2 is one short of a default, 3 is one.
   const inDefault = contractRows.filter((r) => r.standing.level === "DEFAULT");
@@ -182,7 +184,7 @@ async function Dashboard() {
           {onHold.length === 0 &&
           ledger.pastDueAccounts === 0 &&
           followUps === 0 &&
-          lapsed.length === 0 &&
+          reservations.length === 0 &&
           waiting.count === 0 &&
           inDefault.length === 0 &&
           atRisk.length === 0 ? (
@@ -252,17 +254,26 @@ async function Dashboard() {
                   </div>
                 </li>
               )}
-              {lapsed.map((r) => (
+              {reservations.map((r) => (
                 <li key={r.id} className="flex items-start gap-3 py-3 text-[0.875rem]">
-                  <span className="mt-1.5 size-2 shrink-0 rounded-full bg-cherry" aria-hidden />
+                  <span
+                    className={cn("mt-1.5 size-2 shrink-0 rounded-full", r.daysLeft < 0 ? "bg-cherry" : "border-2 border-cherry")}
+                    aria-hidden
+                  />
                   <div>
                     <p className="font-medium text-ink">
                       <Link href={`/contracts/${r.id}`} className="underline-offset-4 hover:underline">
-                        Reservation on Lot {r.lot} lapsed
+                        {r.daysLeft < 0
+                          ? `Reservation on Lot ${r.lot} lapsed`
+                          : `Reservation on Lot ${r.lot} ends ${r.daysLeft === 0 ? "today" : r.daysLeft === 1 ? "tomorrow" : `in ${r.daysLeft} days`}`}
                       </Link>
                     </p>
                     <p className="text-[0.8125rem] text-grey">
-                      {r.buyer} · held until {formatShortDate(r.until)}. Extend it or cancel it.
+                      {r.daysLeft < 0
+                        ? `${r.buyer} · held until ${formatDay(r.until)}. Extend it or cancel it.`
+                        : `${r.buyer} · ${r.firstDueName} of ${formatPesoExact(r.firstDue / 100)} due ${formatDay(r.until)}. ${
+                            r.agent ? `${r.agent.split(" ")[0]} has the reminder on their phone.` : "Remind the buyer."
+                          }`}
                     </p>
                   </div>
                 </li>
@@ -302,6 +313,9 @@ async function Dashboard() {
           )}
         </Panel>
       </div>
+
+      {/* Row 5: the monthly top 5 agents */}
+      <TopAgents top={top} />
     </div>
   );
 }
@@ -349,6 +363,55 @@ function Panel({
       </div>
       <div className="min-h-0 flex-1">{children}</div>
     </section>
+  );
+}
+
+const monthName = (firstDay: string) =>
+  new Date(`${firstDay}T12:00:00+08:00`).toLocaleString("en-PH", { month: "long", timeZone: "Asia/Manila" });
+
+/** The monthly top 5, for incentives and awards: this month so far, and last month's final list. */
+function TopAgents({ top }: { top: Awaited<ReturnType<typeof getTopAgents>> }) {
+  const lists = [
+    [`${monthName(top.monthStart)} so far`, top.thisMonth],
+    [monthName(top.lastMonthStart), top.lastMonth],
+  ] as const;
+  return (
+    <Panel title="Top agents" aside={<PanelLink href="/agents">Agents</PanelLink>} className="max-lg:order-4">
+      <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">
+        {lists.map(([label, rows]) => (
+          <div key={label}>
+            <h3 className="mb-1 font-mono text-[0.6875rem] tracking-[0.14em] text-grey uppercase">{label}</h3>
+            {rows.length === 0 ? (
+              <p className="py-3 text-[0.8125rem] text-grey">No sales yet.</p>
+            ) : (
+              <ol className="divide-y divide-border/70">
+                {rows.map((r, i) => (
+                  <li key={r.id} className="flex items-center gap-3 py-2.5 text-[0.875rem]">
+                    <span
+                      className={cn(
+                        "flex size-6 shrink-0 items-center justify-center rounded-full text-[0.75rem] font-semibold tabular-nums",
+                        i === 0 ? "bg-ink text-white" : "bg-muted text-ink",
+                      )}
+                    >
+                      {i + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-medium text-ink">{r.name}</span>
+                    <span className="shrink-0 text-right text-[0.8125rem] text-grey tabular-nums">
+                      {r.sales} {r.sales === 1 ? "sale" : "sales"} · {formatPeso(Math.round(r.value / 100))}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        ))}
+      </div>
+      {top.quiet.length ? (
+        <p className="mt-4 border-t border-border/70 pt-3 text-[0.8125rem] text-grey">
+          No sale yet this month: {top.quiet.join(", ")}.
+        </p>
+      ) : null}
+    </Panel>
   );
 }
 

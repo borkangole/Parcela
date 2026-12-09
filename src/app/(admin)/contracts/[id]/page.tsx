@@ -294,14 +294,22 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
 
           <Card title="Terms">
             <dl className="space-y-1 text-[0.8125rem]">
-              <Pair k="Reservation fee" v={c.reservationFee ? peso(c.reservationFee) : "None"} />
-              <Pair
-                k="Down payment"
-                v={`${peso(c.downPayment)}${c.downPaymentMonths > 1 ? ` over ${c.downPaymentMonths} months` : ""}`}
-              />
-              {c.reservationFee ? (
-                <Pair k="" v={c.reservationInDownPayment ? "Includes the reservation fee" : "On top of the reservation fee"} />
+              {c.cashDiscount ? (
+                <Pair k="Cash buyer" v={`${peso(c.cashDiscount)} off the list price of ${peso(c.price + c.cashDiscount)}`} />
               ) : null}
+              <Pair k="Reservation fee" v={c.reservationFee ? peso(c.reservationFee) : "None"} />
+              {/* Paid all at once (a cash buyer): no down payment to show. */}
+              {c.termMonths === 0 && c.reservationInDownPayment && c.downPayment <= c.reservationFee ? null : (
+                <>
+                  <Pair
+                    k="Down payment"
+                    v={`${peso(c.downPayment)}${c.downPaymentMonths > 1 ? ` over ${c.downPaymentMonths} months` : ""}`}
+                  />
+                  {c.reservationFee ? (
+                    <Pair k="" v={c.reservationInDownPayment ? "Includes the reservation fee" : "On top of the reservation fee"} />
+                  ) : null}
+                </>
+              )}
               <Pair
                 k="Balance"
                 v={c.termMonths ? `${c.termMonths} months, ${peso(c.monthly)} a month` : "In one payment"}

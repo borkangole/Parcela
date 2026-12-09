@@ -16,13 +16,14 @@ export const CONTRACT_STATUS_LABEL: Record<ContractStatus, string> = {
 
 /**
  * How much a buyer must have paid for the sale to go ahead (Reserved → Paying, lot Sold): the
- * reservation fee and the first down payment. The rest of the down payment is paid monthly
- * after that, like the balance. With no down payment lines, the reservation fee alone.
+ * reservation fee and the first payment after it, which is the first down payment (or, for a
+ * cash buyer, the whole balance). The rest is then paid as scheduled.
  */
 export function amountToStart(lines: { kind: ScheduleKind; dueOn: string; amount: number }[]): number {
   const fee = lines.filter((l) => l.kind === "RESERVATION").reduce((s, l) => s + l.amount, 0);
-  const firstDown = [...lines].filter((l) => l.kind === "DOWN_PAYMENT").sort((a, b) => a.dueOn.localeCompare(b.dueOn))[0];
-  return fee + (firstDown?.amount ?? 0);
+  const rest = lines.filter((l) => l.kind !== "RESERVATION").sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+  const first = rest.find((l) => l.kind === "DOWN_PAYMENT") ?? rest[0];
+  return fee + (first?.amount ?? 0);
 }
 
 /** The status a contract's verified payments put it in (a cancelled one stays cancelled). */

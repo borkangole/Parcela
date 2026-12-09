@@ -19,6 +19,7 @@ export const ContractDefaultsSchema = z
     reservationInDownPayment: z.boolean(),
     downPaymentMonths: num("down payment months", 1, 36, true),
     termMonths: num("term", 0, 240, true),
+    cashDiscountPercent: num("cash discount", 0, 50),
     interestRate: num("interest rate", 0, 36),
     penaltyRate: num("late penalty", 0, 10),
     cgtPaidBy: party,

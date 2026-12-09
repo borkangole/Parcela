@@ -224,7 +224,9 @@ export const contracts = pgTable(
     // The inquiry this sale came from, if any.
     inquiryId: text("inquiry_id").references(() => inquiries.id),
     status: contractStatus("status").notNull().default("RESERVED"),
-    totalPrice: money("total_price").notNull(),
+    totalPrice: money("total_price").notNull(), // what the buyer pays, after any cash discount
+    // Taken off the list price because the buyer pays in cash (all at once).
+    cashDiscount: money("cash_discount").notNull().default("0"),
     reservationFee: money("reservation_fee").notNull().default("0"),
     downPayment: money("down_payment").notNull().default("0"),
     // Does the reservation fee count as part of the down payment? (Either way it counts

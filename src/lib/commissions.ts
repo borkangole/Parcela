@@ -44,7 +44,10 @@ export function amountNeeded(
     case "ON_RESERVATION":
       return Math.max(sum(["RESERVATION"]), 1);
     case "ON_DOWN_PAYMENT":
-      return Math.max(sum(["RESERVATION", "DOWN_PAYMENT"]), 1);
+      // A cash buyer has no down payment: the commission waits for the full payment.
+      return sum(["DOWN_PAYMENT"]) === 0 && sale.lines.some((l) => l.kind === "BALANCE")
+        ? Math.max(sale.lines.reduce((s, l) => s + l.amount, 0), 1)
+        : Math.max(sum(["RESERVATION", "DOWN_PAYMENT"]), 1);
     case "ON_PERCENT_PAID":
       return Math.max(Math.round((sale.price * (rule.triggerPercent ?? 0)) / 100), 1);
     case "ON_FULL_PAYMENT":

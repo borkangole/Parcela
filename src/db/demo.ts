@@ -51,7 +51,8 @@ const BUYERS = [
   "Celeste Navarro", "Paolo Fernandez", "Bea Santiago", "Miguel Castillo", "Hazel Domingo", "Vincent Garcia",
   "Rowena Pascual", "Dennis Ocampo", "Trisha Mercado", "Arnel Salazar", "Kimberly Uy", "Joel Dimaculangan",
   "Lorna Espiritu", "Nestor Villanueva", "Clarisse Robles", "Edgar Manalo", "Sheila Gatchalian", "Ronaldo Abad",
-  "Maricel Yap", "Gilbert Soriano",
+  "Maricel Yap", "Gilbert Soriano", "Aileen Fajardo", "Rodel Panganiban", "Jocelyn Tolentino", "Bernard Lacuesta",
+  "Mylene Cortez", "Ariel Magbanua", "Charmaine Dizon", "Rey Belarmino",
 ];
 // Selling agents first (the sales below point at them by position), then the lead agents.
 // `lead` is the position of their lead agent; `sites` the subdivisions they work in.
@@ -86,7 +87,7 @@ const RATE: Record<string, number> = { "costa-preciosa": 320000, consolacion: 28
 
 // Sales: [subdivision, lot, reserved on, plan, agent, what happened]
 // term: the standard down payment (6 months) then monthly; year: the down payment over 1 year;
-// cash: the down payment at once, then the balance in one payment.
+// cash: a cash buyer, 5% off, the whole price paid when the hold ends.
 type Plan = "term" | "cash" | "year";
 // Reservations an admin let hold longer than the standard 15 days (30 at most).
 const HELD_LONGER: Record<string, number> = { "CN-61": 25 };
@@ -106,7 +107,7 @@ const SALES: [string, string, string, Plan, number, Scenario][] = [
   ["costa-preciosa", "466-BB", "2026-07-04", "year", 2, "ok"],
   ["costa-preciosa", "466-U", "2026-08-22", "term", 0, "unverified"],
   ["costa-preciosa", "466-Z", "2026-10-03", "term", 3, "ok"],
-  ["costa-preciosa", "466-CC", "2026-11-18", "term", 1, "reserved"],
+  ["costa-preciosa", "466-CC", "2026-11-18", "term", 0, "reserved"],
   ["consolacion", "CN-03", "2026-01-24", "term", 2, "ok"],
   ["consolacion", "CN-05", "2026-03-07", "term", 0, "ok"],
   ["consolacion", "CN-09", "2026-04-25", "term", 4, "ok"],
@@ -119,6 +120,15 @@ const SALES: [string, string, string, Plan, number, Scenario][] = [
   ["consolacion", "CN-52", "2026-10-17", "term", 0, "ok"],
   ["consolacion", "CN-61", "2026-11-05", "term", 4, "reserved"],
   ["consolacion", "CN-70", "2026-11-21", "term", 1, "reserved"],
+  // Last month and this month, so the monthly top 5 has something to rank.
+  ["costa-preciosa", "466-JJ", "2026-10-24", "term", 2, "ok"],
+  ["consolacion", "CN-48", "2026-11-01", "term", 0, "ok"],
+  ["consolacion", "CN-55", "2026-11-08", "term", 2, "ok"],
+  ["costa-preciosa", "466-KK", "2026-11-12", "term", 3, "ok"],
+  ["costa-preciosa", "466-GG", "2026-11-22", "term", 0, "reserved"],
+  ["consolacion", "CN-36", "2026-11-25", "term", 2, "reserved"],
+  ["costa-preciosa", "466-II", "2026-11-27", "cash", 3, "reserved"],
+  ["consolacion", "CN-45", "2026-11-28", "year", 0, "reserved"],
 ];
 // Two people buying one lot together: the fourth sale (466-G) adds Jerome's wife.
 const CO_BUYER = { sale: 3, fullName: "Kristel Bautista", phone: "0919 448 2306", email: "kristel.bautista@gmail.com" };
@@ -200,9 +210,12 @@ async function main() {
 
     // AAAC's standard terms for the subdivision (Settings), as a new contract would get them.
     const std = withDefaults(proj.contractDefaults, slug);
-    const price = Math.round(Number(lot.totalPrice) * 100);
+    const listPrice = Math.round(Number(lot.totalPrice) * 100);
+    const cashDiscount = plan === "cash" ? Math.round((listPrice * std.cashDiscountPercent) / 100) : 0;
+    const price = listPrice - cashDiscount;
     const reservationFee = Math.round(std.reservationFee * 100);
-    const downPayment = Math.max(Math.round((price * std.downPaymentPercent) / 100), reservationFee);
+    const downPayment =
+      plan === "cash" ? reservationFee : Math.max(Math.round((price * std.downPaymentPercent) / 100), reservationFee);
     // The reservation holds the lot for the standard days (15), then the down payment is due.
     // One sale shows an admin giving a longer hold.
     const holdDays = HELD_LONGER[code] ?? std.reservationDays;
@@ -212,14 +225,14 @@ async function main() {
     const terms = {
       price,
       reservationFee,
-      reservationInDownPayment: std.reservationInDownPayment,
+      reservationInDownPayment: plan === "cash" ? true : std.reservationInDownPayment,
       downPayment,
       downPaymentMonths,
       termMonths,
-      interestRate: std.interestRate,
+      interestRate: plan === "cash" ? 0 : std.interestRate,
       reservedOn,
       downPaymentFirstDue,
-      balanceFirstDue: addMonths(downPaymentFirstDue, downPaymentMonths),
+      balanceFirstDue: plan === "cash" ? downPaymentFirstDue : addMonths(downPaymentFirstDue, downPaymentMonths),
     };
     const schedule = buildSchedule(terms);
     const prefix = PLANS.find((p) => p.slug === slug)!.contractPrefix;
@@ -246,12 +259,13 @@ async function main() {
         agentId: agentIds[agentIdx],
         status: "RESERVED",
         totalPrice: peso(price),
+        cashDiscount: peso(cashDiscount),
         reservationFee: peso(reservationFee),
-        reservationInDownPayment: std.reservationInDownPayment,
+        reservationInDownPayment: terms.reservationInDownPayment,
         downPayment: peso(downPayment),
         downPaymentMonths,
         termMonths,
-        interestRate: std.interestRate.toFixed(2),
+        interestRate: terms.interestRate.toFixed(2),
         penaltyRate: std.penaltyRate.toFixed(2),
         monthlyAmortization: peso(schedule.monthly),
         reservedAt: dayToDate(reservedOn),

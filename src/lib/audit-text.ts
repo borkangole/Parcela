@@ -264,6 +264,7 @@ const TERM_LABEL: Record<string, string> = {
   downPaymentPercent: "Down payment",
   downPaymentMonths: "Down payment months",
   termMonths: "Term",
+  cashDiscountPercent: "Cash discount",
   interestRate: "Interest rate",
   penaltyRate: "Late penalty",
   cgtPaidBy: "Capital gains tax",

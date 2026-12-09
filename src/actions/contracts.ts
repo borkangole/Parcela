@@ -70,6 +70,7 @@ const NewContract = z.object({
   // The other buyers named on the contract, in order.
   coBuyers: z.array(BuyerInput).max(MAX_CO_BUYERS, `A contract can have up to ${MAX_CO_BUYERS + 1} buyers.`).default([]),
   price: pesos("price"),
+  cashDiscount: pesos("cash discount").optional(),
   reservationFee: pesos("reservation fee"),
   reservationInDownPayment: z.boolean(),
   downPayment: pesos("down payment"),
@@ -197,6 +198,7 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
           inquiryId: inquiry?.id ?? null,
           status: "RESERVED",
           totalPrice: pesoString(d.price),
+          cashDiscount: pesoString(d.cashDiscount ?? 0),
           reservationFee: pesoString(d.reservationFee),
           reservationInDownPayment: d.reservationInDownPayment,
           downPayment: pesoString(d.downPayment),
@@ -253,6 +255,7 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
             contractNo,
             lot: lot.code,
             price: pesoString(d.price),
+            ...(d.cashDiscount ? { cashDiscount: pesoString(d.cashDiscount) } : {}),
             total: pesoString(schedule.total),
             ...(coBuyerIds.length ? { buyers: coBuyerIds.length + 1 } : {}),
           },

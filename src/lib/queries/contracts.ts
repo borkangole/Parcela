@@ -220,6 +220,7 @@ export async function getContract(id: string) {
     status: c.status,
     inquiryId: c.inquiryId,
     price: cents(c.totalPrice),
+    cashDiscount: cents(c.cashDiscount),
     reservationFee: cents(c.reservationFee),
     downPayment: cents(c.downPayment),
     reservationInDownPayment: c.reservationInDownPayment,

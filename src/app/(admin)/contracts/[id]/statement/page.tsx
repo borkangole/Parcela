@@ -274,7 +274,7 @@ async function Statement({ params }: Pick<PageProps<"/contracts/[id]/statement">
 
         {/* Terms, and the small print */}
         <section className="mt-8 grid grid-cols-2 gap-x-6 gap-y-1 border-t border-border/80 pt-5 text-[0.75rem] text-grey sm:grid-cols-3 print:grid-cols-3">
-          <Term k="Contract price" v={peso(c.price)} />
+          <Term k="Contract price" v={c.cashDiscount ? `${peso(c.price)} (${peso(c.cashDiscount)} cash discount)` : peso(c.price)} />
           <Term k="Reservation fee" v={peso(c.reservationFee)} />
           <Term
             k="Down payment"

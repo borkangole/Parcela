@@ -18,8 +18,11 @@ export function MyInquiries({
   today,
   startLotId,
   startOpenId,
+  reminders,
 }: {
   firstName: string;
+  /** Reservations ending soon, shown right under the greeting. */
+  reminders?: React.ReactNode;
   inquiries: InquiryRow[];
   events: AuditEvent[];
   lots: LotOption[];
@@ -58,6 +61,8 @@ export function MyInquiries({
           {reserved.length ? ` · ${reserved.length} reserved` : ""}
         </p>
       </div>
+
+      {reminders}
 
       <Button size="lg" className="h-12 w-full text-[0.9375rem]" onClick={() => setOpen("new")}>
         <Plus />

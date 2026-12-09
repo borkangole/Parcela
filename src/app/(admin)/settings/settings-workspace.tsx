@@ -98,7 +98,14 @@ export function SettingsWorkspace({
 // ─────────────────────────── Standard contract terms ───────────────────────────
 
 type Form = Record<
-  "reservationFee" | "reservationDays" | "downPaymentPercent" | "downPaymentMonths" | "termMonths" | "interestRate" | "penaltyRate",
+  | "reservationFee"
+  | "reservationDays"
+  | "downPaymentPercent"
+  | "downPaymentMonths"
+  | "termMonths"
+  | "cashDiscountPercent"
+  | "interestRate"
+  | "penaltyRate",
   string
 >;
 
@@ -108,6 +115,7 @@ const toForm = (d: ContractDefaults): Form => ({
   downPaymentPercent: String(d.downPaymentPercent),
   downPaymentMonths: String(d.downPaymentMonths),
   termMonths: String(d.termMonths),
+  cashDiscountPercent: String(d.cashDiscountPercent),
   interestRate: String(d.interestRate),
   penaltyRate: String(d.penaltyRate),
 });
@@ -201,6 +209,7 @@ function TermsCard({
               reservationInDownPayment: rfInDp,
               downPaymentMonths: form.downPaymentMonths,
               termMonths: form.termMonths,
+              cashDiscountPercent: form.cashDiscountPercent,
               interestRate: form.interestRate,
               penaltyRate: form.penaltyRate,
               ...taxes,
@@ -258,6 +267,9 @@ function TermsCard({
               </Field>
               <Field label="Late penalty" htmlFor="t-pen" note="On amounts past due.">
                 <Suffix id="t-pen" value={form.penaltyRate} onChange={set("penaltyRate")} suffix="% a month" />
+              </Field>
+              <Field label="Cash discount" htmlFor="t-cash" note="For a buyer who pays it all at once.">
+                <Suffix id="t-cash" value={form.cashDiscountPercent} onChange={set("cashDiscountPercent")} suffix="% off" />
               </Field>
             </Group>
 
