@@ -30,7 +30,7 @@ export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events
       b.fullName.toLowerCase().includes(q) ||
       (b.email ?? "").includes(q) ||
       (digits.length >= 3 && (b.phone ?? "").replace(/\D/g, "").includes(digits)) ||
-      b.contracts.some((c) => matchesLotCode(c.lotCode, q)),
+      b.contracts.some((c) => matchesLotCode(c.lotCode, q) || (q.length >= 3 && (c.agent ?? "").toLowerCase().includes(q))),
   );
   const buyer = buyers.find((b) => b.id === open) ?? null;
 
@@ -43,7 +43,7 @@ export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Name, phone, email or lot"
+              placeholder="Name, phone, lot or agent"
               aria-label="Find a buyer"
               className="h-9 pl-8"
             />
@@ -71,6 +71,7 @@ export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events
                   <th className="py-3 pr-3 pl-6 font-normal">Buyer</th>
                   <th className="hidden px-3 py-3 font-normal md:table-cell">Phone</th>
                   <th className="py-3 pr-6 pl-3 font-normal md:px-3">Contracts</th>
+                  <th className="hidden px-3 py-3 font-normal md:table-cell">Agent</th>
                   <th className="hidden py-3 pr-6 pl-3 md:table-cell">
                     <span className="sr-only">Open</span>
                   </th>
@@ -104,6 +105,17 @@ export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events
                           <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
                             <span className="min-w-16 whitespace-nowrap text-ink tabular-nums">{c.lotCode}</span>
                             <ContractStatusBadge status={c.status} />
+                            <span className="w-full text-[0.75rem] text-grey md:hidden">{c.agent ? `Agent: ${c.agent}` : "Office sale"}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </td>
+                    <td className="hidden px-3 py-3 md:table-cell">
+                      {/* One line per contract, beside its lot: who brought the buyer in. */}
+                      <ul className="space-y-1">
+                        {b.contracts.map((c) => (
+                          <li key={c.id} className="flex min-h-[1.375rem] items-center whitespace-nowrap">
+                            {c.agent ? <span className="text-ink">{c.agent}</span> : <span className="text-grey">Office sale</span>}
                           </li>
                         ))}
                       </ul>
@@ -135,6 +147,10 @@ export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events
                 </SheetTitle>
                 <SheetDescription className="mt-2 text-[0.875rem] text-grey">
                   {buyer.contracts.length} {buyer.contracts.length === 1 ? "contract" : "contracts"}
+                  {(() => {
+                    const agents = [...new Set(buyer.contracts.map((c) => c.agent).filter(Boolean))];
+                    return agents.length ? ` · brought in by ${agents.join(" and ")}` : "";
+                  })()}
                 </SheetDescription>
               </header>
               <section className="border-b border-border/80 px-6 py-5">
@@ -145,8 +161,11 @@ export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events
                         href={`/contracts/${c.id}`}
                         className="flex items-center justify-between gap-3 rounded-md border border-border/80 px-3 py-2.5 text-[0.875rem] transition-colors hover:bg-muted/50"
                       >
-                        <span className="text-ink">
-                          {c.contractNo} · Lot {c.lotCode}
+                        <span className="min-w-0">
+                          <span className="block text-ink">
+                            {c.contractNo} · Lot {c.lotCode}
+                          </span>
+                          <span className="block text-[0.75rem] text-grey">{c.agent ? `Agent: ${c.agent}` : "Office sale, no agent"}</span>
                         </span>
                         <span className="flex items-center gap-2">
                           <ContractStatusBadge status={c.status} />

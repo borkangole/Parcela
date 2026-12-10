@@ -276,7 +276,8 @@ export type BuyerRow = {
   email: string | null;
   address: string | null;
   notes: string | null;
-  contracts: { id: string; contractNo: string; lotCode: string; status: ContractStatus }[];
+  /** Newest first. agent: who sold it (brought the buyer in); null for an office sale. */
+  contracts: { id: string; contractNo: string; lotCode: string; status: ContractStatus; agent: string | null }[];
   createdAt: string;
 };
 
@@ -289,9 +290,11 @@ export async function getBuyers(): Promise<BuyerRow[]> {
       contractNo: contracts.contractNo,
       status: contracts.status,
       lotCode: lots.code,
+      agent: agents.fullName,
     })
     .from(contracts)
     .innerJoin(lots, eq(lots.id, contracts.lotId))
+    .leftJoin(agents, eq(agents.id, contracts.agentId))
     .orderBy(desc(contracts.reservedAt));
   const named = await db.select({ buyerId: contractBuyers.buyerId, contractId: contractBuyers.contractId }).from(contractBuyers);
   const isOn = (buyerId: string, d: (typeof deals)[number]) =>
@@ -305,7 +308,7 @@ export async function getBuyers(): Promise<BuyerRow[]> {
     notes: b.notes,
     contracts: deals
       .filter((d) => isOn(b.id, d))
-      .map((d) => ({ id: d.id, contractNo: d.contractNo, lotCode: d.lotCode, status: d.status })),
+      .map((d) => ({ id: d.id, contractNo: d.contractNo, lotCode: d.lotCode, status: d.status, agent: d.agent })),
     createdAt: b.createdAt.toISOString(),
   }));
 }
