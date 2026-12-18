@@ -44,8 +44,9 @@ export async function getProjectLots(project: ProjectRef | null) {
 /**
  * Money, in pesos.
  * - contractSales: total price of every contract that isn't cancelled
- * - collected:     verified, non-voided payments on those contracts
- * - outstanding:   contractSales - collected
+ * - collected:     verified, non-voided payments on those contracts, plus what was kept on
+ *                  forfeited ones (that money did come in, and stays with AAAC)
+ * - outstanding:   still to be paid on the open contracts
  * - pastDue:       per contract, what was due before today minus what was paid (never below 0)
  * For the given subdivisions, or every one when projectIds is left out.
  */
@@ -56,6 +57,7 @@ export async function getLedger(projectIds?: string[]) {
     contract_sales: string;
     scheduled: string;
     collected: string;
+    kept: string;
     past_due: string;
     past_due_accounts: string;
   }>(sql`
@@ -89,6 +91,9 @@ export async function getLedger(projectIds?: string[]) {
       (select coalesce(sum(i.amount_due), 0) from installments i
          join open_contracts c on c.id = i.contract_id)           as scheduled,
       (select coalesce(sum(amount), 0) from paid)                 as collected,
+      (select coalesce(sum(p.amount), 0) from payments p
+         join contracts c on c.id = p.contract_id join lots l on l.id = c.lot_id
+         where c.forfeited and p.verified_at is not null and p.voided_at is null ${inProject}) as kept,
       (select coalesce(sum(amount), 0) from late)                 as past_due,
       (select count(*) from late where amount > 0)                as past_due_accounts
   `);
@@ -99,7 +104,8 @@ export async function getLedger(projectIds?: string[]) {
   return {
     contracts: Number(r.contracts),
     contractSales,
-    collected,
+    collected: collected + Number(r.kept),
+    collectedOnSales: collected, // without the kept money, to compare with contract sales
     // Everything still to be paid on the schedules (price plus any interest), minus payments.
     outstanding: Math.max(scheduled - collected, 0),
     pastDue: Number(r.past_due),
@@ -112,7 +118,7 @@ export type MonthPoint = { month: string; sales: number; contracts: number; coll
 /**
  * The last 12 months (Philippine time), oldest first, every month present even when zero:
  * - sales / contracts: value and number of contracts signed that month (not cancelled)
- * - collected:         verified, non-voided payments received that month
+ * - collected:         verified, non-voided payments received that month (kept ones too)
  * - scheduled:         installments that fell due that month
  * For the given subdivisions, or every one when projectIds is left out.
  */
@@ -142,8 +148,9 @@ export async function getMonthlyTrend(projectIds?: string[]): Promise<MonthPoint
     ),
     c as (
       select date_trunc('month', p.paid_at at time zone 'Asia/Manila') as m, sum(p.amount) as v
-      from payments p join k on k.id = p.contract_id
-      where p.verified_at is not null and p.voided_at is null group by 1
+      from payments p join contracts c on c.id = p.contract_id join lots l on l.id = c.lot_id
+      where (c.status <> 'CANCELLED' or c.forfeited) and p.verified_at is not null and p.voided_at is null ${inProject}
+      group by 1
     ),
     d as (
       select date_trunc('month', i.due_date at time zone 'Asia/Manila') as m, sum(i.amount_due) as v

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Chip, Chips } from "@/components/app/chips";
-import { ContractStatusBadge, StandingBadge } from "@/components/contracts/contract-status";
+import { ContractStatusBadge, ForfeitureNote, StandingBadge } from "@/components/contracts/contract-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ContractStatus } from "@/lib/contracts";
@@ -17,7 +17,8 @@ import { cn } from "@/lib/utils";
 import { matchesLotCode } from "@/data/projects";
 
 // "BEHIND": paying contracts with missed payments, the ones to call first.
-export type Show = "OPEN" | ContractStatus | "BEHIND" | "ALL";
+// "NOTICES": lapsed or in default, in the middle of the 3 notices.
+export type Show = "OPEN" | ContractStatus | "BEHIND" | "NOTICES" | "ALL";
 const peso = (c: number) => formatPeso(Math.round(c / 100));
 
 export function ContractsWorkspace({
@@ -40,7 +41,9 @@ export function ContractsWorkspace({
         ? r.status !== "CANCELLED"
         : s === "BEHIND"
           ? r.standing.level !== "GOOD"
-          : r.status === s;
+          : s === "NOTICES"
+            ? r.forfeiture !== null
+            : r.status === s;
   const count = (s: Show) => contracts.filter((r) => match(r, s)).length;
   const q = query.trim().toLowerCase();
   const found = contracts.filter(
@@ -54,13 +57,20 @@ export function ContractsWorkspace({
         (r.agentName ?? "").toLowerCase().includes(q)),
   );
   // Missed payments: the most missed first, so the calls start with the accounts in default.
-  const shown = show === "BEHIND" ? [...found].sort((a, b) => b.standing.missed - a.standing.missed) : found;
+  // Notices: what's due longest first.
+  const shown =
+    show === "BEHIND"
+      ? [...found].sort((a, b) => b.standing.missed - a.standing.missed)
+      : show === "NOTICES"
+        ? [...found].sort((a, b) => a.forfeiture!.nextOn.localeCompare(b.forfeiture!.nextOn))
+        : found;
 
   const filters: [Show, string][] = [
     ["OPEN", "Open"],
     ["RESERVED", "Reserved"],
     ["ACTIVE", "Paying"],
     ["BEHIND", "Missed payments"],
+    ["NOTICES", "Notices"],
     ["COMPLETED", "Fully paid"],
     ["CANCELLED", "Cancelled"],
     ["ALL", "All"],
@@ -113,7 +123,7 @@ export function ContractsWorkspace({
                       <p className="font-medium text-ink tabular-nums">{r.contractNo}</p>
                       <span className="flex items-center gap-2">
                         <StandingBadge standing={r.standing} />
-                        <ContractStatusBadge status={r.status} />
+                        <ContractStatusBadge status={r.status} forfeited={r.forfeited} />
                       </span>
                     </div>
                     <p className="mt-1 text-[0.875rem] text-ink">
@@ -134,6 +144,7 @@ export function ContractsWorkspace({
                         Next: <span className="text-ink">{peso(r.next.amount)}</span> · {r.next.label} · {formatDay(r.next.dueOn)}
                       </p>
                     ) : null}
+                    <ForfeitureNote forfeiture={r.forfeiture} className="mt-1" />
                   </Link>
                 </li>
               );
@@ -206,13 +217,14 @@ export function ContractsWorkspace({
                         ) : null}
                       </td>
                       <td className="px-3 py-3">
-                        <ContractStatusBadge status={r.status} />
+                        <ContractStatusBadge status={r.status} forfeited={r.forfeited} />
                         <StandingBadge standing={r.standing} className="mt-1" />
                         {expiring ? (
                           <p className={cn("mt-0.5 text-[0.75rem]", expiring.late ? "text-cherry" : "text-grey")}>
                             {expiring.late ? "Reservation lapsed" : `Holds until ${formatDay(r.reservationExpiresOn!)}`}
                           </p>
                         ) : null}
+                        <ForfeitureNote forfeiture={r.forfeiture} className="mt-0.5" />
                       </td>
                       <td className="py-3 pr-6 pl-3 text-right">
                         <ChevronRight className="ml-auto size-4 text-silver transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />

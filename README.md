@@ -20,7 +20,7 @@ Real estate management system for **AAAC Corporation**, starting with the Costa 
 | Database | PostgreSQL 17 with PostGIS |
 | ORM / migrations | Drizzle ORM + drizzle-kit |
 | Maps | Leaflet with Esri World Imagery (ArcGIS Location Platform, free tier) |
-| Hosting | DigitalOcean (Singapore) + Coolify, domain parcela.ph |
+| Hosting | DigitalOcean (Singapore) with Docker: see [deploy/GUIDE.md](deploy/GUIDE.md) |
 
 ## Requirements
 
@@ -132,6 +132,6 @@ Satellite. The free tier allows 2,000,000 tiles a month.
 
 ## Git workflow
 
-- `main` is always deployable. Every push to `main` deploys to production (via Coolify).
+- `main` is always deployable. Every push to `main` deploys to production once the checks pass (see [deploy/GUIDE.md](deploy/GUIDE.md)).
 - Work on a branch (`feature/lot-inventory`), open a pull request, and merge once the checks pass.
 - GitHub Actions runs lint, type-check, migrations, seed, and build on every push and pull request.

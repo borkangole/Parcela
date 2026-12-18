@@ -1,4 +1,4 @@
-# Local development database. Production runs PostgreSQL on the DigitalOcean server (via Coolify).
+# Local development database. The live server uses deploy/compose.yml.
 # Start:  docker compose up -d
 # Stop:   docker compose down        (data is kept in the "pgdata" volume)
 services:

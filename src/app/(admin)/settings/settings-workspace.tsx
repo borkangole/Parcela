@@ -105,7 +105,10 @@ type Form = Record<
   | "termMonths"
   | "cashDiscountPercent"
   | "interestRate"
-  | "penaltyRate",
+  | "penaltyRate"
+  | "secondNoticeDays"
+  | "thirdNoticeDays"
+  | "finalNoticeDays",
   string
 >;
 
@@ -118,6 +121,9 @@ const toForm = (d: ContractDefaults): Form => ({
   cashDiscountPercent: String(d.cashDiscountPercent),
   interestRate: String(d.interestRate),
   penaltyRate: String(d.penaltyRate),
+  secondNoticeDays: String(d.secondNoticeDays),
+  thirdNoticeDays: String(d.thirdNoticeDays),
+  finalNoticeDays: String(d.finalNoticeDays),
 });
 
 function TermsCard({
@@ -212,6 +218,9 @@ function TermsCard({
               cashDiscountPercent: form.cashDiscountPercent,
               interestRate: form.interestRate,
               penaltyRate: form.penaltyRate,
+              secondNoticeDays: form.secondNoticeDays,
+              thirdNoticeDays: form.thirdNoticeDays,
+              finalNoticeDays: form.finalNoticeDays,
               ...taxes,
             });
             setResult(r);
@@ -271,6 +280,21 @@ function TermsCard({
               <Field label="Cash discount" htmlFor="t-cash" note="For a buyer who pays it all at once.">
                 <Suffix id="t-cash" value={form.cashDiscountPercent} onChange={set("cashDiscountPercent")} suffix="% off" />
               </Field>
+            </Group>
+
+            <Group title="Notices before forfeiting">
+              <Field label="2nd notice" htmlFor="t-n2" note="After the 1st notice.">
+                <Suffix id="t-n2" value={form.secondNoticeDays} onChange={set("secondNoticeDays")} suffix="days" />
+              </Field>
+              <Field label="3rd notice" htmlFor="t-n3" note="After the 1st notice.">
+                <Suffix id="t-n3" value={form.thirdNoticeDays} onChange={set("thirdNoticeDays")} suffix="days" />
+              </Field>
+              <Field label="Then time to pay" htmlFor="t-n4" note="After the 3rd notice, before you can forfeit.">
+                <Suffix id="t-n4" value={form.finalNoticeDays} onChange={set("finalNoticeDays")} suffix="days" />
+              </Field>
+              <p className="text-[0.75rem] text-grey sm:col-span-2">
+                These apply to every contract, from the next notice you send.
+              </p>
             </Group>
 
             <div>

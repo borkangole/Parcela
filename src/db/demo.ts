@@ -17,6 +17,7 @@ import { syncCommission } from "../lib/commission-sync";
 import { withDefaults } from "../lib/contract-defaults";
 import { amountToStart, statusFromPaid } from "../lib/contracts";
 import { addDays, dateToDay, dayToDate, daysBetween, todayInManila } from "../lib/dates";
+import { nextStepOn } from "../lib/notices";
 import { addMonths, buildSchedule } from "../lib/schedule";
 import { db } from "./index";
 import {
@@ -28,6 +29,7 @@ import {
   contractBuyers,
   contracts,
   events,
+  forfeitureNotices,
   inquiries,
   installments,
   lots,
@@ -53,7 +55,7 @@ const BUYERS = [
   "Rowena Pascual", "Dennis Ocampo", "Trisha Mercado", "Arnel Salazar", "Kimberly Uy", "Joel Dimaculangan",
   "Lorna Espiritu", "Nestor Villanueva", "Clarisse Robles", "Edgar Manalo", "Sheila Gatchalian", "Ronaldo Abad",
   "Maricel Yap", "Gilbert Soriano", "Aileen Fajardo", "Rodel Panganiban", "Jocelyn Tolentino", "Bernard Lacuesta",
-  "Mylene Cortez", "Ariel Magbanua", "Charmaine Dizon", "Rey Belarmino",
+  "Mylene Cortez", "Ariel Magbanua", "Charmaine Dizon", "Rey Belarmino", "Noel Catacutan", "Imelda Sarmiento",
 ];
 // Selling agents first (the sales below point at them by position), then the lead agents.
 // `lead` is the position of their lead agent; `sites` the subdivisions they work in.
@@ -130,6 +132,15 @@ const SALES: [string, string, string, Plan, number, Scenario][] = [
   ["consolacion", "CN-36", "2026-11-25", "term", 2, "reserved"],
   ["costa-preciosa", "466-II", "2026-11-27", "cash", 3, "reserved"],
   ["consolacion", "CN-45", "2026-11-28", "year", 0, "reserved"],
+  // Lapsed reservations, for the 3 notices: one with all 3 sent, one that ended yesterday.
+  ["consolacion", "CN-27", "2026-10-28", "term", 1, "reserved"],
+  ["consolacion", "CN-29", "2026-11-13", "term", 4, "reserved"],
+];
+// Forfeiture notices already sent: how many days ago, from the 1st. 466-J is the contract in
+// default, with its 2nd notice due today; CN-27 has had all 3 and can be forfeited.
+const NOTICES: [string, number[]][] = [
+  ["466-J", [5]],
+  ["CN-27", [16, 11, 6]],
 ];
 // Two people buying one lot together: the fourth sale (466-G) adds Jerome's wife.
 const CO_BUYER = { sale: 3, fullName: "Kristel Bautista", phone: "0919 448 2306", email: "kristel.bautista@gmail.com" };
@@ -300,7 +311,7 @@ async function main() {
         action: "contract.created",
         entity: "contract",
         entityId: c.id,
-        after: { contractNo, lot: code, price: peso(price), ...(buyerCount > 1 ? { buyers: buyerCount } : {}) },
+        after: { contractNo, lot: code, price: peso(price), total: peso(schedule.total), ...(buyerCount > 1 ? { buyers: buyerCount } : {}) },
         createdAt: dayToDate(reservedOn),
       },
       { actorId: adminId, action: "lot.reserved", entity: "lot", entityId: lot.id, before: { status: "AVAILABLE" }, after: { status: "RESERVED", contract: contractNo }, createdAt: dayToDate(reservedOn) },
@@ -418,6 +429,47 @@ async function main() {
       });
     }
     await db.transaction((tx) => syncCommission(tx, id, adminId));
+  }
+
+  // The notices, as the office would have sent them.
+  const { getContracts } = await import("../lib/queries/contracts");
+  const rows = await getContracts();
+  for (const [code, daysAgo] of NOTICES) {
+    const c = rows.find((r) => r.lotCode === code);
+    if (!c?.forfeiture) continue;
+    const f = c.forfeiture;
+    const std = withDefaults(projs.find((p) => p.slug === SALES.find((s) => s[1] === code)![0])?.contractDefaults);
+    const startedOn = c.standing.defaultSince ?? addDays(f.since, 1);
+    let firstOn = "";
+    for (const [k, ago] of daysAgo.entries()) {
+      const number = (k + 1) as 1 | 2 | 3;
+      const planned = addDays(TODAY, -ago);
+      const issuedOn = planned < startedOn ? startedOn : planned;
+      firstOn ||= issuedOn;
+      const nextOn = nextStepOn(number, issuedOn, firstOn, std);
+      const sentAt = new Date(`${issuedOn}T10:00:00+08:00`);
+      await db.insert(forfeitureNotices).values({
+        contractId: c.id,
+        number,
+        reason: f.reason,
+        since: f.since,
+        amountDue: peso(f.amount),
+        missedPayments: f.missed,
+        issuedOn,
+        nextOn,
+        delivery: number === 3 ? "REGISTERED_MAIL" : "HAND",
+        issuedById: adminId,
+        createdAt: sentAt,
+      });
+      await db.insert(auditLogs).values({
+        actorId: adminId,
+        action: "contract.notice_sent",
+        entity: "contract",
+        entityId: c.id,
+        after: { number, reason: f.reason, amount: peso(f.amount), delivery: number === 3 ? "REGISTERED_MAIL" : "HAND", nextOn },
+        createdAt: sentAt,
+      });
+    }
   }
 
   // A commission becomes ready on the day the down payment was paid, not the day this ran.

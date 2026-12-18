@@ -1,0 +1,77 @@
+# The live server: the app, its database, and Caddy (the front door, which gets the HTTPS
+# certificate by itself). Started by deploy.sh. The one in the project root is for laptops.
+# Memory limits are for the 1 GB server; raise them after moving to a bigger one.
+name: parcela
+
+x-logs: &logs
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql://parcela:${POSTGRES_PASSWORD:?}@db:5432/parcela
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+  BETTER_AUTH_URL: https://${SITE_ADDRESS:?}
+
+services:
+  app:
+    image: ${IMAGE:?}:app-${TAG:?}
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      <<: *app-env
+      NODE_OPTIONS: --max-old-space-size=${APP_HEAP_MB:-256}
+    mem_limit: ${APP_MEMORY:-600m}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+    logging: *logs
+
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    # Only the app can reach it: no port is opened to the internet.
+    environment:
+      POSTGRES_USER: parcela
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: parcela
+    command: postgres -c shared_buffers=64MB -c max_connections=40
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "parcela", "-d", "parcela"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_interval: 1s
+      start_period: 30s
+    logging: *logs
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *logs
+
+  # Not running all the time: deploy.sh and first-run.sh start it for one job.
+  tools:
+    image: ${IMAGE:?}:tools-${TAG:?}
+    profiles: ["tools"]
+    depends_on:
+      db: { condition: service_healthy }
+    environment: *app-env
+    logging: *logs
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

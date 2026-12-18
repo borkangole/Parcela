@@ -103,7 +103,7 @@ async function Statement({ params }: Pick<PageProps<"/contracts/[id]/statement">
 
         {cancelled ? (
           <p className="mt-6 border-l-2 border-cherry bg-muted/50 px-4 py-3 text-[0.8125rem]">
-            This contract was cancelled{c.cancelledAt ? ` on ${formatDayWithYear(c.cancelledAt.slice(0, 10))}` : ""}.
+            This contract was {c.forfeited ? "forfeited" : "cancelled"}{c.cancelledAt ? ` on ${formatDayWithYear(c.cancelledAt.slice(0, 10))}` : ""}.
             {c.refund !== null ? ` Refund: ${peso(c.refund)}.` : ""} Nothing more is due.
           </p>
         ) : null}
@@ -148,7 +148,7 @@ async function Statement({ params }: Pick<PageProps<"/contracts/[id]/statement">
         <section className="mt-6 grid grid-cols-2 border border-ink/80 sm:grid-cols-4 print:grid-cols-4">
           <Sum label="Total to pay" value={peso(total)} note={c.interestRate ? `Includes ${c.interestRate}% interest a year` : "Contract price"} />
           <Sum label="Paid to date" value={peso(c.paid)} note={total ? `${Math.round((c.paid / total) * 100)}% of the total` : undefined} />
-          <Sum label="Balance" value={peso(cancelled ? 0 : balance)} note={cancelled ? "Cancelled" : undefined} />
+          <Sum label="Balance" value={peso(cancelled ? 0 : balance)} note={cancelled ? (c.forfeited ? "Forfeited" : "Cancelled") : undefined} />
           {cancelled ? (
             <Sum label="Due now" value={peso(0)} last />
           ) : late > 0 ? (

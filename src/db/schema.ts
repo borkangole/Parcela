@@ -260,6 +260,8 @@ export const contracts = pgTable(
     cancelledById: text("cancelled_by_id"), // user who approved it (linked after auth is added)
     cancelReason: text("cancel_reason"),
     refundAmount: money("refund_amount"),
+    // Cancelled by AAAC after the 3 notices, not by the buyer: the payments already made are kept.
+    forfeited: boolean("forfeited").notNull().default(false),
 
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -290,6 +292,45 @@ export const contractBuyers = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.contractId, t.buyerId] }), index("contract_buyers_buyer_idx").on(t.buyerId)],
+);
+
+// Before AAAC takes a lot back it sends the buyer 3 notices (meeting with AAAC, Dec 2026): when a
+// reservation lapsed, or when a paying contract is in default. Each letter is kept as it was sent.
+export const noticeReason = pgEnum("notice_reason", ["RESERVATION_LAPSED", "PAYMENTS_MISSED"]);
+export const noticeDelivery = pgEnum("notice_delivery", ["HAND", "REGISTERED_MAIL", "COURIER", "MESSAGE"]);
+
+export const forfeitureNotices = pgTable(
+  "forfeiture_notices",
+  {
+    id: id(),
+    contractId: text("contract_id")
+      .notNull()
+      .references(() => contracts.id),
+    number: integer("number").notNull(), // 1, 2, 3
+    reason: noticeReason("reason").notNull(),
+    // The day the trouble began: the hold's last day, or the oldest missed due day. It ties the
+    // 3 notices together. A buyer who catches up and falls behind again has a new day, so the
+    // count starts over from the 1st notice.
+    since: date("since", { mode: "string" }).notNull(),
+    // What the letter says, as of the day it was sent.
+    amountDue: money("amount_due").notNull(),
+    missedPayments: integer("missed_payments"), // only for PAYMENTS_MISSED
+    issuedOn: date("issued_on", { mode: "string" }).notNull(),
+    // The day the next step may happen (the next notice, or forfeiting after the 3rd).
+    // The buyer has until the day before to pay.
+    nextOn: date("next_on", { mode: "string" }).notNull(),
+    delivery: noticeDelivery("delivery").notNull(),
+    issuedById: text("issued_by_id").notNull(),
+    // Never deleted: a notice recorded by mistake is withdrawn.
+    withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+    withdrawnById: text("withdrawn_by_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("forfeiture_notices_contract_idx").on(t.contractId),
+    // Each notice goes out once, even if two people click at the same time.
+    uniqueIndex("forfeiture_notices_once").on(t.contractId, t.since, t.number).where(sql`withdrawn_at is null`),
+  ],
 );
 
 // ─────────────────────────── Accounting ───────────────────────────

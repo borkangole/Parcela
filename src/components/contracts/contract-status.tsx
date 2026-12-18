@@ -1,9 +1,10 @@
 // A contract's status as a small dot and word. Cherry marks a sale: Paying and Fully paid.
 // Beside it, when payments are being missed, how close the contract is to a default.
 import { CONTRACT_STATUS_LABEL, type ContractStatus, type Standing, standingLabel } from "@/lib/contracts";
+import { type Forfeiture, forfeitureLabel } from "@/lib/notices";
 import { cn } from "@/lib/utils";
 
-export function ContractStatusBadge({ status }: { status: ContractStatus }) {
+export function ContractStatusBadge({ status, forfeited }: { status: ContractStatus; forfeited?: boolean }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-[0.8125rem]">
       <span
@@ -15,8 +16,20 @@ export function ContractStatusBadge({ status }: { status: ContractStatus }) {
           status === "CANCELLED" && "border border-silver",
         )}
       />
-      <span className={status === "CANCELLED" ? "text-grey" : "text-ink"}>{CONTRACT_STATUS_LABEL[status]}</span>
+      <span className={status === "CANCELLED" ? "text-grey" : "text-ink"}>
+        {forfeited ? "Forfeited" : CONTRACT_STATUS_LABEL[status]}
+      </span>
     </span>
+  );
+}
+
+/** Lapsed or in default: the notice that's due, or the last one sent. Cherry when something must be done. */
+export function ForfeitureNote({ forfeiture, className }: { forfeiture: Forfeiture | null; className?: string }) {
+  if (!forfeiture) return null;
+  return (
+    <p className={cn("text-[0.75rem]", forfeiture.ready ? "font-medium text-cherry" : "text-grey", className)}>
+      {forfeitureLabel(forfeiture)}
+    </p>
   );
 }
 

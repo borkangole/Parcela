@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatLongDate, formatNumber, formatPeso, formatPesoExact } from "@/lib/format";
 import { type LotStatus } from "@/components/lots/lot-status";
 import { formatDay, todayInManila } from "@/lib/dates";
+import { forfeitureLabel, ORDINAL } from "@/lib/notices";
 import { getShownProjectIds, getShownProjects } from "@/lib/project";
 import { getContracts, getUpcomingDue, getWaitingPayments } from "@/lib/queries/contracts";
 import { getPendingReports } from "@/lib/queries/reservations";
@@ -36,6 +37,8 @@ export default function DashboardPage() {
   );
 }
 
+/** How many due notices get a line of their own before "3 more". */
+const NOTICES_SHOWN = 4;
 const ORDER: LotStatus[] = ["SOLD", "RESERVED", "AVAILABLE", "UNAVAILABLE"];
 
 
@@ -66,8 +69,16 @@ async function Dashboard() {
     getPendingReports(ids),
   ]);
   // Missed payments in a row, from the Contract to Sell: 2 is one short of a default, 3 is one.
-  const inDefault = contractRows.filter((r) => r.standing.level === "DEFAULT");
+  // Once a notice is due it has its own line below, so it isn't said twice.
+  const inDefault = contractRows.filter((r) => r.standing.level === "DEFAULT" && !r.forfeiture?.ready);
   const atRisk = contractRows.filter((r) => r.standing.level === "AT_RISK");
+
+  // Lapsed or in default: a notice to send today, or ready to forfeit. The longest waiting first.
+  const noticesDue = contractRows
+    .flatMap((r) => (r.forfeiture?.ready ? [{ ...r, forfeiture: r.forfeiture }] : []))
+    .sort((a, b) => a.forfeiture.nextOn.localeCompare(b.forfeiture.nextOn));
+  // A lapsed reservation is in the notices from then on; only the ones still running show as ending.
+  const ending = reservations.filter((r) => r.daysLeft >= 0);
 
   const counts: Record<LotStatus, number> = { AVAILABLE: 0, RESERVED: 0, SOLD: 0, UNAVAILABLE: 0 };
   for (const i of inventories) for (const s of ORDER) counts[s] += i.counts[s];
@@ -186,7 +197,8 @@ async function Dashboard() {
           {onHold.length === 0 &&
           ledger.pastDueAccounts === 0 &&
           followUps === 0 &&
-          reservations.length === 0 &&
+          ending.length === 0 &&
+          noticesDue.length === 0 &&
           reported.length === 0 &&
           waiting.count === 0 &&
           inDefault.length === 0 &&
@@ -226,6 +238,33 @@ async function Dashboard() {
                   </div>
                 </li>
               )}
+              {noticesDue.slice(0, NOTICES_SHOWN).map((r) => (
+                <li key={r.id} className="flex items-start gap-3 py-3 text-[0.875rem]">
+                  <span className="mt-1.5 size-2 shrink-0 rounded-full bg-cherry" aria-hidden />
+                  <div>
+                    <p className="font-medium text-ink">
+                      <Link href={`/contracts/${r.id}#notices`} className="underline-offset-4 hover:underline">
+                        {r.forfeiture.next === "FORFEIT"
+                          ? `${r.contractNo} can be forfeited`
+                          : `${ORDINAL[r.forfeiture.next]} notice due for ${r.contractNo}`}
+                      </Link>
+                    </p>
+                    <p className="text-[0.8125rem] text-grey">
+                      {r.buyerName}, Lot {r.lotCode}.{" "}
+                      {r.forfeiture.reason === "RESERVATION_LAPSED"
+                        ? `Reservation lapsed ${formatDay(r.forfeiture.since)}.`
+                        : `In default: ${r.forfeiture.missed} payments missed in a row.`}
+                    </p>
+                  </div>
+                </li>
+              ))}
+              {noticesDue.length > NOTICES_SHOWN && (
+                <li className="py-3 pl-5 text-[0.8125rem]">
+                  <Link href="/contracts?show=notices" className="text-grey underline underline-offset-4 hover:text-ink">
+                    {noticesDue.length - NOTICES_SHOWN} more with a notice due
+                  </Link>
+                </li>
+              )}
               {inDefault.length > 0 && (
                 <li className="flex items-start gap-3 py-3 text-[0.875rem]">
                   <span className="mt-1.5 size-2 shrink-0 rounded-full bg-cherry" aria-hidden />
@@ -238,8 +277,8 @@ async function Dashboard() {
                       </Link>
                     </p>
                     <p className="text-[0.8125rem] text-grey">
-                      {inDefault.length === 1 ? `${inDefault[0].buyerName}, ` : ""}3 or more payments missed in a row. The owner
-                      decides whether to end {inDefault.length === 1 ? "it" : "them"}.
+                      {inDefault.length === 1 ? `${inDefault[0].buyerName}, ` : ""}3 or more payments missed in a row.{" "}
+                      {inDefault.length === 1 ? forfeitureLabel(inDefault[0].forfeiture!) : "Notices are sent, and the buyers still have time to pay"}.
                     </p>
                   </div>
                 </li>
@@ -274,26 +313,19 @@ async function Dashboard() {
                   </div>
                 </li>
               )}
-              {reservations.map((r) => (
+              {ending.map((r) => (
                 <li key={r.id} className="flex items-start gap-3 py-3 text-[0.875rem]">
-                  <span
-                    className={cn("mt-1.5 size-2 shrink-0 rounded-full", r.daysLeft < 0 ? "bg-cherry" : "border-2 border-cherry")}
-                    aria-hidden
-                  />
+                  <span className="mt-1.5 size-2 shrink-0 rounded-full border-2 border-cherry" aria-hidden />
                   <div>
                     <p className="font-medium text-ink">
                       <Link href={`/contracts/${r.id}`} className="underline-offset-4 hover:underline">
-                        {r.daysLeft < 0
-                          ? `Reservation on Lot ${r.lot} lapsed`
-                          : `Reservation on Lot ${r.lot} ends ${r.daysLeft === 0 ? "today" : r.daysLeft === 1 ? "tomorrow" : `in ${r.daysLeft} days`}`}
+                        Reservation on Lot {r.lot} ends{" "}
+                        {r.daysLeft === 0 ? "today" : r.daysLeft === 1 ? "tomorrow" : `in ${r.daysLeft} days`}
                       </Link>
                     </p>
                     <p className="text-[0.8125rem] text-grey">
-                      {r.daysLeft < 0
-                        ? `${r.buyer} · held until ${formatDay(r.until)}. Extend it or cancel it.`
-                        : `${r.buyer} · ${r.firstDueName} of ${formatPesoExact(r.firstDue / 100)} due ${formatDay(r.until)}. ${
-                            r.agent ? `${r.agent.split(" ")[0]} has the reminder on their phone.` : "Remind the buyer."
-                          }`}
+                      {r.buyer} · {r.firstDueName} of {formatPesoExact(r.firstDue / 100)} due {formatDay(r.until)}.{" "}
+                      {r.agent ? `${r.agent.split(" ")[0]} has the reminder on their phone.` : "Remind the buyer."}
                     </p>
                   </div>
                 </li>

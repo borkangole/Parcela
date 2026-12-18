@@ -39,3 +39,64 @@ jobs:
       - run: npm run db:migrate
       - run: npm run db:seed
       - run: npm run build
+
+  # Puts main live on the server, once the checks above pass. Does nothing until DEPLOY_HOST is
+  # set (repo Settings > Secrets and variables > Actions). See deploy/GUIDE.md.
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    concurrency: { group: deploy }
+    permissions:
+      contents: read
+      packages: write
+    env:
+      HOST: ${{ vars.DEPLOY_HOST }}
+      VERSION: ${{ github.sha }}
+
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build the app
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: app
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}:app-${{ github.sha }}
+          build-args: NEXT_PUBLIC_ARCGIS_API_KEY=${{ vars.NEXT_PUBLIC_ARCGIS_API_KEY }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build the tools
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: tools
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}:tools-${{ github.sha }}
+          cache-from: type=gha
+      - name: Put it live
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/*
+          chmod +x deploy/*.sh # Windows doesn't keep this
+          scp -r deploy/* "deploy@$HOST:/opt/parcela/"
+          # The server may download the images only while this runs.
+          printf '%s' "$TOKEN" | ssh "deploy@$HOST" "docker login ghcr.io -u $ACTOR --password-stdin" > /dev/null
+          trap 'ssh "deploy@$HOST" "docker logout ghcr.io" > /dev/null' EXIT
+          ssh "deploy@$HOST" "/opt/parcela/deploy.sh $IMAGE $VERSION"

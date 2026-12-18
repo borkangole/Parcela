@@ -28,6 +28,10 @@ export const DOWN_PAYMENT_MONTH_CHOICES = [6, 12] as const;
 // for the next day. The lot is still held the moment it's reported.
 export const CUTOFF_HOUR = 20;
 
+// Before a lot is taken back, the buyer gets 3 notices (same meeting): the 1st as soon as the
+// reservation lapses or the contract is in default, the 2nd 5 days later, the 3rd 10 days after
+// the 1st. AAAC gave no number for the time to pay after the 3rd: 5 days is our assumption, the
+// same gap as between the others.
 export const DEFAULT_TERMS = {
   reservationFee: 20000, // pesos, per lot
   reservationDays: 15, // how long a reservation holds the lot; the down payment is due then
@@ -38,6 +42,9 @@ export const DEFAULT_TERMS = {
   cashDiscountPercent: 5, // off the price, for a buyer who pays it all at once
   interestRate: 0, // % per year on the balance
   penaltyRate: 0, // % per month on late amounts
+  secondNoticeDays: 5, // days after the 1st forfeiture notice
+  thirdNoticeDays: 10, // days after the 1st forfeiture notice
+  finalNoticeDays: 5, // days to pay after the 3rd notice, before the lot can be taken back
   // Who pays the closing taxes and fees, as in the Costa Preciosa contracts: the buyer.
   cgtPaidBy: "BUYER",
   dstPaidBy: "BUYER",

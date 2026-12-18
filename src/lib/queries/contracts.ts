@@ -3,7 +3,19 @@ import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { agents, blocks, buyers, contractBuyers, contracts, installments, lots, payments, projects, user } from "@/db/schema";
+import {
+  agents,
+  blocks,
+  buyers,
+  contractBuyers,
+  contracts,
+  forfeitureNotices,
+  installments,
+  lots,
+  payments,
+  projects,
+  user,
+} from "@/db/schema";
 import {
   type AllocatedLine,
   allocate,
@@ -16,6 +28,7 @@ import {
   type TaxParty,
 } from "@/lib/contracts";
 import { addDays, dateToDay, todayInManila } from "@/lib/dates";
+import { type Forfeiture, forfeitureCase, forfeitureOf, type Notice, type NoticeNumber } from "@/lib/notices";
 import type { ScheduleKind } from "@/lib/schedule";
 
 const cents = (s: string | number | null) => Math.round(Number(s ?? 0) * 100);
@@ -71,6 +84,35 @@ async function pendingByContract(ids: string[]) {
   return new Map(rows.map((r) => [r.contractId, cents(r.total)]));
 }
 
+/** Forfeiture notices sent on each contract, oldest first, leaving out the withdrawn ones. */
+async function noticesByContract(ids: string[]) {
+  const out = new Map<string, Notice[]>();
+  if (ids.length === 0) return out;
+  const rows = await db
+    .select({ n: forfeitureNotices, issuedBy: user.name })
+    .from(forfeitureNotices)
+    .leftJoin(user, eq(user.id, forfeitureNotices.issuedById))
+    .where(and(inArray(forfeitureNotices.contractId, ids), isNull(forfeitureNotices.withdrawnAt)))
+    .orderBy(asc(forfeitureNotices.createdAt), asc(forfeitureNotices.number));
+  for (const { n, issuedBy } of rows) {
+    const list = out.get(n.contractId) ?? [];
+    list.push({
+      id: n.id,
+      number: n.number as NoticeNumber,
+      reason: n.reason,
+      since: n.since,
+      amountDue: cents(n.amountDue),
+      missedPayments: n.missedPayments,
+      issuedOn: n.issuedOn,
+      nextOn: n.nextOn,
+      delivery: n.delivery,
+      issuedBy,
+    });
+    out.set(n.contractId, list);
+  }
+  return out;
+}
+
 async function linesByContract(ids: string[]) {
   const map = new Map<string, { number: number; kind: ScheduleKind; dueOn: string; amount: number }[]>();
   if (ids.length === 0) return map;
@@ -112,6 +154,9 @@ export type ContractRow = {
   lines: AllocatedLine[];
   reservedOn: string;
   reservationExpiresOn: string | null;
+  /** Lapsed or in default: which of the 3 notices were sent, and what comes next. */
+  forfeiture: Forfeiture | null;
+  forfeited: boolean; // cancelled by AAAC after the 3 notices
 };
 
 export async function getContracts(filter: { projectIds?: string[] } = {}): Promise<ContractRow[]> {
@@ -130,6 +175,7 @@ export async function getContracts(filter: { projectIds?: string[] } = {}): Prom
       penaltyRate: contracts.penaltyRate,
       reservedAt: contracts.reservedAt,
       reservationExpiresAt: contracts.reservationExpiresAt,
+      forfeited: contracts.forfeited,
       siteSlug: projects.slug,
     })
     .from(contracts)
@@ -141,11 +187,12 @@ export async function getContracts(filter: { projectIds?: string[] } = {}): Prom
     .orderBy(desc(contracts.reservedAt));
 
   const ids = rows.map((r) => r.id);
-  const [paid, pending, lines, co] = await Promise.all([
+  const [paid, pending, lines, co, notices] = await Promise.all([
     paidByContract(ids),
     pendingByContract(ids),
     linesByContract(ids),
     coBuyersByContract(ids),
+    noticesByContract(ids),
   ]);
   const today = todayInManila();
 
@@ -154,6 +201,10 @@ export async function getContracts(filter: { projectIds?: string[] } = {}): Prom
     const alloc = allocate(sched, paid.get(r.id) ?? 0, today);
     const open = r.status !== "CANCELLED";
     const next = open ? alloc.find((l) => l.state !== "PAID") : undefined;
+    const paidSoFar = paid.get(r.id) ?? 0;
+    const stands = standing(alloc, r.status);
+    const reservationExpiresOn = r.reservationExpiresAt ? dateToDay(r.reservationExpiresAt) : null;
+    const found = forfeitureCase({ status: r.status, reservationExpiresOn, lines: alloc, paid: paidSoFar, standing: stands }, today);
     return {
       id: r.id,
       contractNo: r.contractNo,
@@ -172,12 +223,14 @@ export async function getContracts(filter: { projectIds?: string[] } = {}): Prom
       late: open ? alloc.filter((l) => l.state === "LATE").reduce((s, l) => s + l.amount - l.paid, 0) : 0,
       lateSince: open ? (alloc.find((l) => l.state === "LATE")?.dueOn ?? null) : null,
       penaltyRate: Number(r.penaltyRate),
-      standing: standing(alloc, r.status),
+      standing: stands,
       possession: r.status === "CANCELLED" ? null : possession(r.siteSlug, cents(r.price), paid.get(r.id) ?? 0),
       lines: alloc,
       next: next ? { label: next.label, dueOn: next.dueOn, amount: next.amount - next.paid } : null,
       reservedOn: dateToDay(r.reservedAt),
-      reservationExpiresOn: r.reservationExpiresAt ? dateToDay(r.reservationExpiresAt) : null,
+      reservationExpiresOn,
+      forfeiture: forfeitureOf(found, notices.get(r.id) ?? [], today),
+      forfeited: r.forfeited,
     };
   });
 }
@@ -203,16 +256,23 @@ export async function getContract(id: string) {
     .where(eq(contracts.id, id));
   if (!row) return null;
 
-  const [paid, pending, lines, paymentRows, co] = await Promise.all([
+  const [paid, pending, lines, paymentRows, co, notices] = await Promise.all([
     paidByContract([id]),
     pendingByContract([id]),
     linesByContract([id]),
     getPayments({ contractId: id }),
     coBuyersByContract([id]),
+    noticesByContract([id]),
   ]);
   const today = todayInManila();
   const schedule: AllocatedLine[] = allocate(labelLines(lines.get(id) ?? []), paid.get(id) ?? 0, today);
   const c = row.contract;
+  const stands = standing(schedule, c.status);
+  const reservationExpiresOn = c.reservationExpiresAt ? dateToDay(c.reservationExpiresAt) : null;
+  const found = forfeitureCase(
+    { status: c.status, reservationExpiresOn, lines: schedule, paid: paid.get(id) ?? 0, standing: stands },
+    today,
+  );
 
   return {
     id: c.id,
@@ -230,7 +290,7 @@ export async function getContract(id: string) {
     penaltyRate: Number(c.penaltyRate),
     monthly: cents(c.monthlyAmortization),
     reservedOn: dateToDay(c.reservedAt),
-    reservationExpiresOn: c.reservationExpiresAt ? dateToDay(c.reservationExpiresAt) : null,
+    reservationExpiresOn,
     taxes: {
       cgtPaidBy: c.cgtPaidBy as TaxParty | null,
       dstPaidBy: c.dstPaidBy as TaxParty | null,
@@ -239,6 +299,10 @@ export async function getContract(id: string) {
     },
     cancelledAt: c.cancelledAt?.toISOString() ?? null,
     cancelReason: c.cancelReason,
+    forfeited: c.forfeited,
+    /** Every forfeiture notice sent and not withdrawn, oldest first (earlier cases too). */
+    notices: notices.get(id) ?? [],
+    forfeiture: forfeitureOf(found, notices.get(id) ?? [], today),
     refund: c.refundAmount !== null ? cents(c.refundAmount) : null,
     buyer: {
       id: row.buyer.id,
@@ -252,7 +316,7 @@ export async function getContract(id: string) {
     site: row.site,
     agent: row.agent ? { id: row.agent.id, fullName: row.agent.fullName } : null,
     schedule,
-    standing: standing(schedule, c.status),
+    standing: stands,
     possession:
       c.status === "CANCELLED"
         ? null

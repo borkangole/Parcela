@@ -26,6 +26,7 @@ import { addDays, dateToDay, dayToDate, formatDay, todayInManila } from "@/lib/d
 import { syncCommission } from "@/lib/commission-sync";
 import { brokeUniqueRule } from "@/lib/db-errors";
 import { isOpen } from "@/lib/inquiries";
+import { getContract } from "@/lib/queries/contracts";
 import { agentWorksIn } from "@/lib/queries/inquiries";
 import { toCentavos } from "@/lib/money";
 import { buildSchedule, checkTerms } from "@/lib/schedule";
@@ -389,19 +390,31 @@ export async function extendReservation(raw: unknown): Promise<ContractResult> {
 }
 
 // ─────────────────────────── Cancel ───────────────────────────
+// For a buyer who backs out. Taking a lot back from a buyer who stopped paying is a forfeiture,
+// with 3 notices first (actions/forfeiture.ts), so this can't be used to skip them.
 
 export async function cancelContract(raw: unknown): Promise<ContractResult> {
   const user = await requirePermission({ contract: ["cancel"] });
   const parsed = z
-    .object({ id: z.string(), reason: z.string().trim().min(5, "Say why it's cancelled.").max(1000), refund: pesos("refund") })
+    .object({
+      id: z.string(),
+      reason: z.string().trim().min(5, "Say why it's cancelled.").max(1000),
+      refund: pesos("refund"),
+      buyerAsked: z.boolean().default(false),
+    })
     .safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form." };
-  const { id, reason, refund } = parsed.data;
+  const { id, reason, refund, buyerAsked } = parsed.data;
 
   const [c] = await db.select().from(contracts).where(eq(contracts.id, id));
   if (!c) return { ok: false, error: "That contract no longer exists." };
   if (c.status === "CANCELLED") return { ok: false, error: "It's already cancelled." };
   if (c.status === "COMPLETED") return { ok: false, error: "A fully paid contract can't be cancelled here." };
+  // Lapsed or in default: only if the buyer asked, or once all 3 notices have run out.
+  const f = (await getContract(id))?.forfeiture;
+  if (f && !buyerAsked && !(f.next === "FORFEIT" && f.ready)) {
+    return { ok: false, error: "The buyer must get 3 notices first. Cancel now only if the buyer asked for it, and tick the box to say so." };
+  }
 
   await db.transaction(async (tx) => {
     await tx
@@ -432,7 +445,7 @@ export async function cancelContract(raw: unknown): Promise<ContractResult> {
         entity: "contract",
         entityId: id,
         before: { status: c.status },
-        after: { status: "CANCELLED", reason, refund: refund > 0 ? pesoString(refund) : null },
+        after: { status: "CANCELLED", reason, refund: refund > 0 ? pesoString(refund) : null, ...(f && buyerAsked ? { buyerAsked } : {}) },
       },
       {
         actorId: user.id,

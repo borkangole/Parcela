@@ -22,12 +22,16 @@ export const ContractDefaultsSchema = z
     cashDiscountPercent: num("cash discount", 0, 50),
     interestRate: num("interest rate", 0, 36),
     penaltyRate: num("late penalty", 0, 10),
+    secondNoticeDays: num("days to the 2nd notice", 1, 90, true),
+    thirdNoticeDays: num("days to the 3rd notice", 2, 180, true),
+    finalNoticeDays: num("days to pay after the 3rd notice", 1, 90, true),
     cgtPaidBy: party,
     dstPaidBy: party,
     transferTaxPaidBy: party,
     registrationFeesPaidBy: party,
   })
-  .strict();
+  .strict()
+  .refine((d) => d.thirdNoticeDays > d.secondNoticeDays, { message: "The 3rd notice must come after the 2nd." });
 
 export type ContractDefaults = z.infer<typeof ContractDefaultsSchema>;
 

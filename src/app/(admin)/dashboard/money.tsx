@@ -20,7 +20,7 @@ export function MoneyRow({ ledger, trend }: { ledger: Ledger; trend: MonthPoint[
   const before = trend.at(-2);
   const thisMonth = now ? MONTH.format(monthOf(now.month)) : "This month";
   const thisMon = now ? MON.format(monthOf(now.month)) : "This month";
-  const share = ledger.contractSales ? Math.round((ledger.collected / ledger.contractSales) * 100) : 0;
+  const share = ledger.contractSales ? Math.round((ledger.collectedOnSales / ledger.contractSales) * 100) : 0;
   const late = ledger.pastDue > 0;
 
   return (

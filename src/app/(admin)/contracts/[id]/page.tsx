@@ -21,9 +21,11 @@ import { getCommissions } from "@/lib/queries/commissions";
 import { getAuditEvents } from "@/lib/queries/people";
 import { requirePermission } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { ORDINAL, paidTwoYears } from "@/lib/notices";
 import { CancelContract, ExtendReservation, TaxSplit } from "./contract-actions";
 import { ContractBuyers } from "./contract-buyers";
 import { ContractPayments } from "./contract-payments";
+import { ForfeitureSteps } from "./forfeiture-steps";
 import { ScheduleFold } from "./schedule-fold";
 
 export const metadata: Metadata = { title: "Contract | Parcela" };
@@ -90,7 +92,7 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
             Lot {c.lot.code} · {buyerNames(c.buyer.fullName, c.coBuyers)}
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.875rem] text-grey">
-            <ContractStatusBadge status={c.status} />
+            <ContractStatusBadge status={c.status} forfeited={c.forfeited} />
             <span aria-hidden>·</span>
             <span>Reserved {formatDay(c.reservedOn)}</span>
             {c.status === "RESERVED" && holds ? (
@@ -121,14 +123,36 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
 
       {!open ? (
         <section className="rounded-lg border border-border/80 bg-muted/40 px-6 py-5 text-[0.875rem]">
-          <p className="font-medium text-ink">Cancelled {c.cancelledAt ? formatDateTime(new Date(c.cancelledAt)) : ""}</p>
+          <p className="font-medium text-ink">{c.forfeited ? "Forfeited" : "Cancelled"} {c.cancelledAt ? formatDateTime(new Date(c.cancelledAt)) : ""}</p>
           <p className="mt-1 text-grey">{c.cancelReason}</p>
           {c.refund !== null ? <p className="mt-1 text-ink">Refund: {peso(c.refund)}</p> : null}
+          {c.forfeited && c.paid > 0 ? <p className="mt-1 text-ink">Kept: {peso(c.paid)}</p> : null}
+          {c.forfeited && c.notices.length ? (
+            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem]">
+              {c.notices.slice(-3).map((n) => (
+                <Link key={n.id} href={`/contracts/${c.id}/notices/${n.id}`} className="text-grey underline underline-offset-4 hover:text-ink">
+                  {ORDINAL[n.number]} notice, {formatDay(n.issuedOn)}
+                </Link>
+              ))}
+            </p>
+          ) : null}
         </section>
       ) : null}
 
       {/* Missed payments: one short of a default, or in one (from the Contract to Sell) */}
       {open && c.standing.level !== "GOOD" ? <StandingNotice standing={c.standing} late={late} /> : null}
+
+      {/* Lapsed or in default: the 3 notices, and forfeiting after them */}
+      {c.forfeiture ? (
+        <ForfeitureSteps
+          contractId={c.id}
+          lotCode={c.lot.code}
+          forfeiture={c.forfeiture}
+          paid={c.paid}
+          pending={c.pending}
+          twoYearsPaid={c.forfeiture.reason === "PAYMENTS_MISSED" && paidTwoYears(c.schedule, c.paid, c.monthly)}
+        />
+      ) : null}
 
       {/* Money at a glance */}
       <section className="grid grid-cols-2 overflow-hidden rounded-lg border border-border/80 bg-card lg:grid-cols-4">
@@ -329,7 +353,14 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
                 {c.status === "RESERVED" ? (
                   <ExtendReservation id={c.id} reservedOn={c.reservedOn} current={c.reservationExpiresOn} today={c.today} />
                 ) : null}
-                {c.status !== "COMPLETED" ? <CancelContract id={c.id} lotCode={c.lot.code} paid={c.paid} /> : null}
+                {c.status !== "COMPLETED" ? (
+                  <CancelContract
+                    id={c.id}
+                    lotCode={c.lot.code}
+                    paid={c.paid}
+                    noticesFirst={Boolean(c.forfeiture && !(c.forfeiture.next === "FORFEIT" && c.forfeiture.ready))}
+                  />
+                ) : null}
               </div>
             </Card>
           ) : null}
@@ -450,7 +481,7 @@ function ContractSkeleton() {
 
 /**
  * What missed payments mean under the Contract to Sell. A default never cancels anything
- * here: ending the contract stays the owner's decision, made with Cancel contract.
+ * here: ending the contract stays the owner's decision, after the 3 notices below it.
  */
 function StandingNotice({ standing, late }: { standing: Standing; late: number }) {
   const serious = standing.level === "DEFAULT";
@@ -473,8 +504,8 @@ function StandingNotice({ standing, late }: { standing: Standing; late: number }
         {serious ? (
           <>
             {standing.missed} payments missed in a row, {peso(late)} unpaid. Under the Contract to Sell, AAAC may now end the
-            contract with a Notice of Termination. Parcela doesn&apos;t cancel anything by itself: if the owner decides to, use
-            Cancel contract. A buyer who has paid for 2 years or more may be owed a refund under the Maceda Law (RA 6552).
+            contract. Parcela doesn&apos;t cancel anything by itself: if the owner decides to, send the 3 notices below first. A
+            buyer who has paid for 2 years or more may be owed a refund under the Maceda Law (RA 6552).
           </>
         ) : standing.level === "AT_RISK" ? (
           <>

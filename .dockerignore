@@ -1,0 +1,12 @@
+# Never copied into the images: secrets, client documents, and anything rebuilt anyway.
+.env*
+Claude outputs
+*.md
+.git
+.github
+.next
+.vercel
+node_modules
+deploy
+docker-compose.yml
+*.tsbuildinfo

@@ -2,6 +2,7 @@
 // History page, so a change reads the same wherever it shows up.
 // Plain functions, no "use client": the server and the browser both call them.
 import { EVENT_KIND_LABEL, type EventKind } from "./calendar";
+import { NOTICE_DELIVERY_LABEL, type NoticeDelivery, type NoticeNumber, ORDINAL } from "./notices";
 import { COMMISSION_STATUS_LABEL, type CommissionStatus, TRIGGER_LABEL, type CommissionTrigger } from "./commissions";
 import { TAX_PARTY_LABEL, TAXES, type TaxParty } from "./contracts";
 import { formatDay } from "./dates";
@@ -31,7 +32,17 @@ export function describeContractEvent(e: AuditEntry): string {
     case "contract.extended":
       return `Reservation extended to ${formatDay(s(after.until))}`;
     case "contract.cancelled":
-      return `Cancelled: ${s(after.reason)}${after.refund ? ` · refund ${peso(after.refund)}` : ""}`;
+      return `Cancelled${after.buyerAsked ? " at the buyer's request" : ""}: ${s(after.reason)}${
+        after.refund ? ` · refund ${peso(after.refund)}` : ""
+      }`;
+    case "contract.notice_sent":
+      return `${ORDINAL[after.number as NoticeNumber]} notice sent, ${
+        NOTICE_DELIVERY_LABEL[after.delivery as NoticeDelivery]?.toLowerCase() ?? s(after.delivery)
+      }: ${peso(after.amount)} to pay before ${formatDay(s(after.nextOn))}`;
+    case "contract.notice_withdrawn":
+      return `${ORDINAL[(e.before ?? {}).number as NoticeNumber]} notice withdrawn: ${s(after.reason)}`;
+    case "contract.forfeited":
+      return `Forfeited after 3 notices. ${Number(after.kept) > 0 ? `${peso(after.kept)} kept` : "Nothing had been paid"}`;
     case "contract.taxes_changed":
       return TAXES.filter(([k]) => (e.before ?? {})[k] !== after[k])
         .map(([k, label]) => `${label}: ${TAX_PARTY_LABEL[after[k] as TaxParty] ?? s(after[k])}`)
@@ -69,7 +80,9 @@ export function describeLotEvent(e: AuditEntry): string {
   if (e.action === "lot.reserved") return `Reserved under ${s(after.contract) || "a contract"}`;
   if (e.action === "lot.sold") return `Sold: the down payment on ${s(after.contract) || "its contract"} has started`;
   if (e.action === "lot.unsold") return `Back to reserved: a payment on ${s(after.contract) || "its contract"} was voided`;
-  if (e.action === "lot.contract_cancelled") return `${s(after.contract) || "Contract"} cancelled; back on sale`;
+  if (e.action === "lot.contract_cancelled") {
+    return `${s(after.contract) || "Contract"} ${after.forfeited ? "forfeited" : "cancelled"}; back on sale`;
+  }
   if (e.action !== "lot.updated") return e.action;
 
   const parts: string[] = [];
@@ -268,6 +281,9 @@ const TERM_LABEL: Record<string, string> = {
   cashDiscountPercent: "Cash discount",
   interestRate: "Interest rate",
   penaltyRate: "Late penalty",
+  secondNoticeDays: "2nd notice",
+  thirdNoticeDays: "3rd notice",
+  finalNoticeDays: "Time to pay after the 3rd notice",
   cgtPaidBy: "Capital gains tax",
   dstPaidBy: "Documentary stamp tax",
   transferTaxPaidBy: "Transfer tax",
@@ -279,7 +295,8 @@ function term(k: string, v: unknown): string {
   if (k === "reservationFee") return peso(v);
   if (k.endsWith("Percent") || k.endsWith("Rate")) return `${s(v)}%`;
   if (k.endsWith("Months")) return `${s(v)} months`;
-  if (k === "reservationDays") return `${s(v)} days`;
+  if (k === "secondNoticeDays" || k === "thirdNoticeDays") return `${s(v)} days after the 1st`;
+  if (k === "reservationDays" || k === "finalNoticeDays") return `${s(v)} days`;
   return s(v);
 }
 

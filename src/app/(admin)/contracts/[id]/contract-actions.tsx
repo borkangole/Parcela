@@ -34,8 +34,8 @@ export function ExtendReservation({
   if (latest < today || (current && current >= latest)) {
     return (
       <p className="text-[0.8125rem] text-grey">
-        This reservation has had its {MAX_RESERVATION_DAYS} days, the most a lot can be held. Record the first down payment, or cancel it to
-        free the lot.
+        This reservation has had its {MAX_RESERVATION_DAYS} days, the most a lot can be held. Record the first down payment, or send the
+        buyer the 3 notices.
       </p>
     );
   }
@@ -129,17 +129,33 @@ export function TaxSplit({
   );
 }
 
-export function CancelContract({ id, lotCode, paid }: { id: string; lotCode: string; paid: number }) {
+export function CancelContract({
+  id,
+  lotCode,
+  paid,
+  noticesFirst,
+}: {
+  id: string;
+  lotCode: string;
+  paid: number;
+  /** Lapsed or in default, with notices still to run: only the buyer can end it now. */
+  noticesFirst: boolean;
+}) {
   const [pending, start] = useTransition();
   const [result, setResult] = useState<ContractResult | null>(null);
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
   const [refund, setRefund] = useState("");
+  const [buyerAsked, setBuyerAsked] = useState(false);
 
   if (!asking) {
     return (
       <div className="space-y-2">
-        <p className="text-[0.8125rem] text-grey">If the sale falls through, cancel it. Lot {lotCode} goes back on sale.</p>
+        <p className="text-[0.8125rem] text-grey">
+          {noticesFirst
+            ? "If the buyer backs out, cancel it here. If they just stopped paying, send the 3 notices instead."
+            : `If the sale falls through, cancel it. Lot ${lotCode} goes back on sale.`}
+        </p>
         <Button variant="outline" onClick={() => setAsking(true)}>
           Cancel contract
         </Button>
@@ -153,7 +169,7 @@ export function CancelContract({ id, lotCode, paid }: { id: string; lotCode: str
       onSubmit={(e) => {
         e.preventDefault();
         setResult(null);
-        start(async () => setResult(await cancelContract({ id, reason, refund })));
+        start(async () => setResult(await cancelContract({ id, reason, refund, buyerAsked })));
       }}
     >
       <p className="text-[0.8125rem] text-ink">
@@ -183,8 +199,19 @@ export function CancelContract({ id, lotCode, paid }: { id: string; lotCode: str
           they&apos;ve paid.
         </p>
       </div>
+      {noticesFirst ? (
+        <label className="flex items-start gap-2 text-[0.8125rem] text-ink">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 shrink-0 accent-ink"
+            checked={buyerAsked}
+            onChange={(e) => setBuyerAsked(e.target.checked)}
+          />
+          The buyer asked to cancel. Without this, they must get 3 notices first.
+        </label>
+      ) : null}
       <div className="flex gap-2">
-        <Button type="submit" variant="destructive" disabled={pending || reason.trim().length < 5}>
+        <Button type="submit" variant="destructive" disabled={pending || reason.trim().length < 5 || (noticesFirst && !buyerAsked)}>
           {pending ? "Cancelling…" : "Cancel contract"}
         </Button>
         <Button type="button" variant="ghost" onClick={() => setAsking(false)} disabled={pending}>

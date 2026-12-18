@@ -24,8 +24,9 @@ export default function ContractsPage({ searchParams }: PageProps<"/contracts">)
 
 async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "searchParams">) {
   await connection();
-  // The dashboard links here with ?show=behind.
-  const initialShow: Show = (await searchParams).show === "behind" ? "BEHIND" : "OPEN";
+  // The dashboard links here with ?show=behind or ?show=notices.
+  const asked = (await searchParams).show;
+  const initialShow: Show = asked === "behind" ? "BEHIND" : asked === "notices" ? "NOTICES" : "OPEN";
   await requirePermission({ contract: ["view"], agent: ["manage"] });
   const ids = await getShownProjectIds();
   const [rows, reports] = await Promise.all([getContracts({ projectIds: ids }), getPendingReports(ids)]);
