@@ -14,6 +14,8 @@
     "db:seed": "tsx src/db/seed.ts",
     "db:demo": "tsx --conditions=react-server src/db/demo.ts",
     "db:studio": "drizzle-kit studio",
+    "demo:setup": "node scripts/local-demo.mjs",
+    "demo:start": "node scripts/local-demo.mjs start",
     "db:generate": "drizzle-kit generate",
     "create-admin": "tsx src/db/create-admin.ts"
   },

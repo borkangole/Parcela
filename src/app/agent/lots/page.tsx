@@ -1,4 +1,5 @@
-// Available lots in every subdivision, grouped by block. Tap one to start an inquiry for it.
+// The site map of the agent's subdivisions, then the available lots grouped by block. Tap an
+// available lot (on the map or in the list) to start an inquiry for it.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -9,6 +10,7 @@ import { shortLotCode } from "@/data/projects";
 import { getShownProjects } from "@/lib/project";
 import { getLotsPage } from "@/lib/queries/lots";
 import { requirePermission } from "@/lib/session";
+import { AgentLotMap } from "./agent-lot-map";
 
 export const metadata: Metadata = { title: "Available lots | Parcela" };
 
@@ -38,6 +40,9 @@ async function AvailableLots() {
         </h1>
         <p className="mt-1 text-[0.875rem] text-grey">Updated live. Tap a lot to log an inquiry for it.</p>
       </div>
+
+      {/* The office's notes on lots stay in the office. */}
+      {sites.length ? <AgentLotMap sites={sites.map((s) => ({ ...s, lots: s.lots.map((l) => ({ ...l, notes: null })) }))} /> : null}
 
       {/* Each subdivision, then its blocks. */}
       {sites.map((site) => {
