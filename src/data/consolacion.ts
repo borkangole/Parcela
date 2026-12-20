@@ -7,10 +7,11 @@ import type { OtherArea, PlanBlock, Placement } from "./plan-types";
 // Gross area: every lot and the road inside the site, measured from the plan.
 export const PROJECT = { name: "Consolacion", location: "Brgy. Consolacion, San Miguel, Iloilo", grossArea: "16891.602" } as const;
 
-// Fitted onto the earlier survey's placement (the same parcel; the outlines overlap 97%),
-// which was centred at the client's location and turned to match their marketing image.
-// Replace with the surveyor's coordinates when they arrive, then run db:seed.
-export const MAP_PLACEMENT: Placement = { lat: 10.804336, lng: 122.474137, rotation: -1.1 };
+// Matched to the site in the client's vicinity map (Dec 2026) by the roads both pictures show: San
+// Miguel - Cabatuan Rd, and the barangay road the site's access lane opens onto. Good to about
+// 2 m on this imagery. Replace with the surveyor's coordinates when they arrive.
+// The database keeps its own copy, so a change here also needs a migration (like 0018).
+export const MAP_PLACEMENT: Placement = { lat: 10.804424, lng: 122.473905, rotation: 0 };
 
 export const BLOCKS: PlanBlock[] = [
   {
