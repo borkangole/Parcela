@@ -4,10 +4,12 @@
 export const PROJECT = { name: "Costa Preciosa", location: "San Miguel, Iloilo", grossArea: "11490.000" } as const;
 
 // Where the plan sits on the satellite map: the plan's centre, and its turn from north
-// (degrees, clockwise). Fitted to four points read off the imagery (lot 466-E, the Lot A
-// corner, the east end by the river, the tip of Lot U): they agree with the survey within
-// about 4 m. Replace with the surveyor's coordinates when they arrive, then run db:seed.
-export const MAP_PLACEMENT = { lat: 10.783237, lng: 122.463444, rotation: 1.25 } as const;
+// (degrees, clockwise). The turn is 0: the plan follows the technical description's grid
+// bearings (every lot side within 0.1°), and grid north is within 0.1° of true north here. The
+// position follows the client's vicinity map (Dec 2026), which puts the subdivision's road
+// strip on the riverside road; good to about 5 m. Replace with the surveyor's coordinates when
+// they arrive. The database keeps its own copy, so a change here also needs a migration (0019).
+export const MAP_PLACEMENT = { lat: 10.783359, lng: 122.463433, rotation: 0 } as const;
 
 export type BlockPlan = { name: string; area: string; lots: [letter: string, areaSqm: number][] };
 
