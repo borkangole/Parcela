@@ -111,9 +111,17 @@ function ReportForm({
   const available = lots.filter((l) => l.status === "AVAILABLE");
   const fromInquiry = inquiries.find((i) => i.id === startInquiryId);
   const startLot = available.find((l) => l.id === fromInquiry?.lotId);
+  const codeOf = (id: string | null) => lots.find((l) => l.id === id)?.code;
+  // The inquiry's lot is picked for them. If someone else got it first, say so instead of
+  // leaving another lot picked without the agent noticing.
+  const takenNote = (inq: OpenInquiry) =>
+    `Lot ${codeOf(inq.lotId)}, the one ${inq.clientName.split(" ")[0]} was interested in, isn't available any more. Pick another lot.`;
 
   const [inquiryId, setInquiryId] = useState(fromInquiry?.id ?? "");
   const [lotId, setLotId] = useState(startLot?.id ?? "");
+  const [lotNote, setLotNote] = useState<string | null>(
+    fromInquiry?.lotId && !startLot && codeOf(fromInquiry.lotId) ? takenNote(fromInquiry) : null,
+  );
   const [buyerName, setBuyerName] = useState(fromInquiry?.clientName ?? "");
   const [buyerPhone, setBuyerPhone] = useState(fromInquiry?.phone ?? "");
   const lot = available.find((l) => l.id === lotId);
@@ -130,11 +138,15 @@ function ReportForm({
     if (!inq) return;
     setBuyerName(inq.clientName);
     setBuyerPhone(inq.phone ?? "");
+    if (!inq.lotId || !codeOf(inq.lotId)) return setLotNote(null); // no lot noted: keep the one picked
     const l = available.find((x) => x.id === inq.lotId);
-    if (l) pickLot(l.id);
+    if (l) return pickLot(l.id);
+    setLotId("");
+    setLotNote(takenNote(inq));
   }
   function pickLot(id: string) {
     setLotId(id);
+    setLotNote(null);
     const l = available.find((x) => x.id === id);
     if (l && feeBySite[l.site]) setAmount(String(feeBySite[l.site]));
   }
@@ -188,6 +200,7 @@ function ReportForm({
               {inquiries.map((i) => (
                 <option key={i.id} value={i.id}>
                   {i.clientName}
+                  {codeOf(i.lotId) ? ` · Lot ${codeOf(i.lotId)}` : ""}
                 </option>
               ))}
             </Select>
@@ -212,6 +225,7 @@ function ReportForm({
               </optgroup>
             ))}
           </Select>
+          {lotNote ? <p className="text-[0.8125rem] text-cherry">{lotNote}</p> : null}
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
