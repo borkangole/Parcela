@@ -95,7 +95,7 @@ function PanelShell({
   children: React.ReactNode;
 }) {
   return (
-    <section className="min-w-0 rounded-lg border border-border/80 bg-card p-6">
+    <section className="min-w-0 rounded-lg border border-border/80 bg-card p-4 sm:p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-4">
           <h2 className="text-[0.875rem] font-semibold text-ink">Site map</h2>

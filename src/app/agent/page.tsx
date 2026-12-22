@@ -87,12 +87,15 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
   // Started from the Lots tab: "/agent?lot=E" opens a new inquiry for that lot.
   const requested = typeof params.lot === "string" ? params.lot : null;
   const startLot = requested ? lots.find((l) => matchesLotCode(l.code, requested)) : undefined;
+  // "/agent?reserveLot=E" (a lot tapped on the map) opens a reservation report for that lot.
+  const reserveCode = typeof params.reserveLot === "string" ? params.reserveLot : null;
+  const reserveLot = reserveCode ? lots.find((l) => matchesLotCode(l.code, reserveCode)) : undefined;
 
   return (
     <div className="space-y-6">
       <MyInquiries
         // A new ?reserve= (from an inquiry) starts both fresh: the inquiry closes, the report opens.
-        key={typeof params.reserve === "string" ? params.reserve : "home"}
+        key={typeof params.reserve === "string" ? params.reserve : (reserveCode ?? "home")}
         firstName={firstName}
         inquiries={rows}
         events={events}
@@ -110,6 +113,7 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
             reports={reports}
             feeBySite={Object.fromEntries(fees)}
             startInquiryId={typeof params.reserve === "string" ? params.reserve : undefined}
+            startLotId={reserveLot?.status === "AVAILABLE" ? reserveLot.id : undefined}
           />
         }
       />

@@ -34,6 +34,7 @@ export function ReportReservation({
   reports,
   feeBySite,
   startInquiryId,
+  startLotId,
 }: {
   lots: LotOption[];
   inquiries: OpenInquiry[];
@@ -42,8 +43,10 @@ export function ReportReservation({
   feeBySite: Record<string, number>;
   /** Open the form for this inquiry on arrival (/agent?reserve=…). */
   startInquiryId?: string;
+  /** Open the form for this lot on arrival, tapped on the map (/agent?reserveLot=…). */
+  startLotId?: string;
 }) {
-  const [open, setOpen] = useState(Boolean(startInquiryId));
+  const [open, setOpen] = useState(Boolean(startInquiryId || startLotId));
   const [done, setDone] = useState<string | null>(null);
 
   return (
@@ -74,11 +77,12 @@ export function ReportReservation({
           className="max-h-[92dvh] gap-0 overflow-y-auto rounded-t-2xl p-0"
         >
           <ReportForm
-            key={startInquiryId ?? "new"}
+            key={startInquiryId ?? startLotId ?? "new"}
             lots={lots}
             inquiries={inquiries}
             feeBySite={feeBySite}
             startInquiryId={startInquiryId}
+            startLotId={startLotId}
             onDone={(message) => {
               setDone(message);
               setOpen(false);
@@ -96,12 +100,14 @@ function ReportForm({
   inquiries,
   feeBySite,
   startInquiryId,
+  startLotId,
   onDone,
 }: {
   lots: LotOption[];
   inquiries: OpenInquiry[];
   feeBySite: Record<string, number>;
   startInquiryId?: string;
+  startLotId?: string;
   onDone: (message: string) => void;
 }) {
   const router = useRouter();
@@ -110,7 +116,7 @@ function ReportForm({
   const [error, setError] = useState<string | null>(null);
   const available = lots.filter((l) => l.status === "AVAILABLE");
   const fromInquiry = inquiries.find((i) => i.id === startInquiryId);
-  const startLot = available.find((l) => l.id === fromInquiry?.lotId);
+  const startLot = available.find((l) => l.id === (startLotId ?? fromInquiry?.lotId));
   const codeOf = (id: string | null) => lots.find((l) => l.id === id)?.code;
   // The inquiry's lot is picked for them. If someone else got it first, say so instead of
   // leaving another lot picked without the agent noticing.
