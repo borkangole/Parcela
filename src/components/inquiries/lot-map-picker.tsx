@@ -3,6 +3,7 @@
 // Pick a lot by tapping it on the site plan, beside the lot dropdown of a form. One subdivision
 // at a time, so the plan is big enough to tap on a phone. Lots that can't be picked (taken ones,
 // for agents) only say what they are.
+import { Map as MapIcon } from "lucide-react";
 import { useState } from "react";
 import { STATUS_LABEL } from "@/components/lots/lot-status";
 import { SiteMap } from "@/components/lots/site-map";
@@ -73,5 +74,27 @@ export function LotMapPicker({
         {note ?? (picked ? `Picked Lot ${shortLotCode(picked.code)}.` : "Tap a white lot to pick it.")}
       </p>
     </div>
+  );
+}
+
+/** A "Pick it on the map" link under a lot dropdown, opening the map picker below it. */
+export function LotMapToggle({
+  defaultOpen,
+  ...picker
+}: { defaultOpen: boolean } & React.ComponentProps<typeof LotMapPicker>) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center gap-1.5 rounded-sm text-[0.8125rem] font-medium text-ink underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5"
+      >
+        <MapIcon />
+        {open ? "Hide the map" : "Pick it on the map"}
+      </button>
+      {open ? <LotMapPicker {...picker} /> : null}
+    </>
   );
 }

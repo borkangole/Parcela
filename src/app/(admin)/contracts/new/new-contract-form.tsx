@@ -16,12 +16,14 @@ import {
 } from "@/components/contracts/buyer-entry";
 import { Button } from "@/components/ui/button";
 import { Field, Money, Picks, Section, Select, Suffix, Toggle } from "@/components/forms/fields";
+import { LotMapToggle } from "@/components/inquiries/lot-map-picker";
 import { Input } from "@/components/ui/input";
 import { DOWN_PAYMENT_MONTH_CHOICES, MAX_RESERVATION_DAYS, RESERVATION_DAY_CHOICES } from "@/data/terms";
 import type { ContractDefaults } from "@/lib/contract-defaults";
 import { TAX_PARTIES, TAX_PARTY_LABEL, TAXES, type TaxParty } from "@/lib/contracts";
 import { addDays, formatDay } from "@/lib/dates";
 import { formatNumber, formatPesoExact } from "@/lib/format";
+import type { LotOption } from "@/lib/queries/inquiries";
 import { toCentavos } from "@/lib/money";
 import { addMonths, buildSchedule, checkTerms } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
@@ -46,6 +48,7 @@ const trim = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
 export function NewContractForm({
   lots,
+  mapLots,
   buyers,
   agents,
   inquiry,
@@ -55,6 +58,8 @@ export function NewContractForm({
   defaults: defaultsBySite,
 }: {
   lots: LotChoice[];
+  /** Every lot, for the map: the ones in lots can be picked, the rest show their status. */
+  mapLots: LotOption[];
   buyers: BuyerChoice[];
   /** Active agents, with the subdivisions (slugs) each works in. */
   agents: { id: string; name: string; role: "SELLING" | "LEAD"; sites: string[] }[];
@@ -284,6 +289,16 @@ export function NewContractForm({
                 {lot.totalPrice ? `List price ${formatPesoExact(Number(lot.totalPrice))}` : "No list price set"}
               </p>
             ) : null}
+          </div>
+          <div className="mt-3 space-y-3">
+            <LotMapToggle
+              // Opens by itself when no lot is picked yet.
+              defaultOpen={!lotId}
+              lots={mapLots}
+              value={lotId}
+              onPick={pickLot}
+              canPick={(l) => lots.some((c) => c.id === l.id)}
+            />
           </div>
         </Section>
 

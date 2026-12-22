@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { reportReservation } from "@/actions/reservations";
 import { Field, Money, Picks, Select } from "@/components/forms/fields";
+import { LotMapToggle } from "@/components/inquiries/lot-map-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -232,6 +233,14 @@ function ReportForm({
             ))}
           </Select>
           {lotNote ? <p className="text-[0.8125rem] text-cherry">{lotNote}</p> : null}
+          <LotMapToggle
+            // Opens by itself when no lot is picked yet.
+            defaultOpen={!lotId}
+            lots={lots}
+            value={lotId}
+            onPick={pickLot}
+            canPick={(l) => l.status === "AVAILABLE"}
+          />
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">

@@ -55,6 +55,17 @@ async function NewContract({ searchParams }: Pick<PageProps<"/contracts/new">, "
       siteName: l.siteName,
     }));
 
+  // Every lot for the map, so taken ones show as taken; only the ones above can be picked.
+  const mapLots = (data?.lots ?? []).map((l) => ({
+    id: l.id,
+    code: l.code,
+    block: l.block,
+    status: l.status,
+    area: l.area,
+    project: l.siteName,
+    site: l.site,
+  }));
+
   let inquiry: { id: string; clientName: string; phone: string | null; agentId: string; lotId: string | null } | null = null;
   const inquiryId = report ? report.inquiryId : typeof params.inquiry === "string" ? params.inquiry : null;
   if (inquiryId) {
@@ -85,6 +96,7 @@ async function NewContract({ searchParams }: Pick<PageProps<"/contracts/new">, "
       ) : (
         <NewContractForm
           lots={available}
+          mapLots={mapLots}
           buyers={buyers.map((b) => ({ id: b.id, fullName: b.fullName, phone: b.phone }))}
           agents={agents}
           inquiry={inquiry}
