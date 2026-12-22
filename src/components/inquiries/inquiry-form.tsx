@@ -2,8 +2,10 @@
 
 // The inquiry form, used by admins on the Inquiries page and by agents on their phones.
 // Big touch targets, native pickers, and quick buttons for the follow-up day.
+import { Map as MapIcon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { type InquiryResult, saveInquiry } from "@/actions/inquiries";
+import { LotMapPicker } from "@/components/inquiries/lot-map-picker";
 import { STATUS_LABEL } from "@/components/lots/lot-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,6 +52,8 @@ export function InquiryForm({
   const [status, setStatus] = useState<InquiryStatus>(inquiry?.status ?? "NEW");
   const [agentId, setAgentId] = useState(inquiry?.agentId ?? "");
   const [note, setNote] = useState("");
+  // The map opens by itself on a new inquiry with no lot yet.
+  const [showMap, setShowMap] = useState(!inquiry && !defaultLotId);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -141,6 +145,25 @@ export function InquiryForm({
             </optgroup>
           ))}
         </select>
+        <button
+          type="button"
+          aria-expanded={showMap}
+          onClick={() => setShowMap((v) => !v)}
+          className="flex items-center gap-1.5 rounded-sm text-[0.8125rem] font-medium text-ink underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5"
+        >
+          <MapIcon />
+          {showMap ? "Hide the map" : "Pick it on the map"}
+        </button>
+        {showMap ? (
+          <LotMapPicker
+            // Every lot, so sold and reserved ones show as such; only pickable ones can be picked.
+            lots={lots}
+            value={lotId}
+            onPick={setLotId}
+            // Agents (no agent list) offer only available lots; the office can note any.
+            canPick={(l) => Boolean(agents) || l.status === "AVAILABLE" || l.id === inquiry?.lotId}
+          />
+        ) : null}
       </Field>
 
       {editing ? (

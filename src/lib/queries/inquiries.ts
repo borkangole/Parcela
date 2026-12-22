@@ -31,6 +31,8 @@ export type LotOption = {
   code: string;
   block: string | null;
   status: LotStatus;
+  /** Square metres, for the map. */
+  area: number;
   /** Project name. */
   project: string;
   /** Project slug, to match agents who work there. */
@@ -93,7 +95,7 @@ export async function getLotOptions(only?: { id: string }[]): Promise<LotOption[
   const all = await getProjects();
   const list = only ? all.filter((p) => only.some((o) => o.id === p.id)) : all;
   const rows = await db
-    .select({ id: lots.id, code: lots.code, block: blocks.name, status: lots.status, projectId: lots.projectId })
+    .select({ id: lots.id, code: lots.code, block: blocks.name, status: lots.status, area: lots.area, projectId: lots.projectId })
     .from(lots)
     .leftJoin(blocks, eq(blocks.id, lots.blockId))
     .where(eq(lots.type, "SALEABLE"));
@@ -102,7 +104,7 @@ export async function getLotOptions(only?: { id: string }[]): Promise<LotOption[
     return rows
       .filter((r) => r.projectId === p.id)
       .sort((a, b) => (order.get(a.code) ?? 1e6) - (order.get(b.code) ?? 1e6))
-      .map(({ projectId: _, ...r }) => ({ ...r, project: p.name, site: p.slug }));
+      .map(({ projectId: _, ...r }) => ({ ...r, area: Number(r.area), project: p.name, site: p.slug }));
   });
 }
 
