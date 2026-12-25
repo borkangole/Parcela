@@ -1,7 +1,7 @@
 "use client";
 
 // On the agent's phone: report a reservation they collected in the field, and see what the
-// office did with their reports. The lot is held the moment it's reported. From 8 PM on, a
+// office did with their reports. The lot is held the moment it's reported. From 9 PM on, a
 // report counts for the next day.
 import { CalendarClock, Check, Clock3, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { CUTOFF_HOUR } from "@/data/terms";
+import { CUTOFF_HOUR, CUTOFF_LABEL } from "@/data/terms";
 import { formatDay } from "@/lib/dates";
 import { formatPesoExact } from "@/lib/format";
 import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "@/lib/payments";
@@ -132,7 +132,7 @@ function ReportForm({
   const [buyerName, setBuyerName] = useState(fromInquiry?.clientName ?? "");
   const [buyerPhone, setBuyerPhone] = useState(fromInquiry?.phone ?? "");
   const lot = available.find((l) => l.id === lotId);
-  const [amount, setAmount] = useState(String(feeBySite[startLot?.site ?? available[0]?.site ?? ""] ?? 20000));
+  const [amount, setAmount] = useState(String(feeBySite[startLot?.site ?? available[0]?.site ?? ""] ?? 10000));
   const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [referenceNo, setReferenceNo] = useState("");
   const [receiptNo, setReceiptNo] = useState("");
@@ -194,7 +194,7 @@ function ReportForm({
         {late ? (
           <p className="mt-3 flex items-start gap-2 rounded-md bg-muted/70 px-3 py-2 text-[0.8125rem] text-ink">
             <Clock3 className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            It&apos;s past 8 PM, so this counts for tomorrow. The lot is still held right away.
+            It&apos;s past {CUTOFF_LABEL}, so this counts for tomorrow. The lot is still held right away.
           </p>
         ) : null}
       </header>

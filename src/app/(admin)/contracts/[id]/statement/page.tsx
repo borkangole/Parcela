@@ -280,7 +280,16 @@ async function Statement({ params }: Pick<PageProps<"/contracts/[id]/statement">
             k="Down payment"
             v={`${peso(c.downPayment)}${c.downPaymentMonths > 1 ? ` over ${c.downPaymentMonths} months` : ""}`}
           />
-          <Term k="Monthly" v={c.termMonths ? `${peso(c.monthly)} × ${c.termMonths} months` : "Balance in one payment"} />
+          <Term
+            k="Balance"
+            v={
+              c.termMonths
+                ? `${peso(c.monthly)} × ${c.termMonths} months`
+                : c.balanceThrough && c.balanceThrough !== "IN_HOUSE"
+                  ? `Through ${c.balanceThrough === "PAG_IBIG" ? "Pag-IBIG" : "a bank loan"}, in one payment`
+                  : "In one payment"
+            }
+          />
           <Term k="Interest" v={c.interestRate ? `${c.interestRate}% a year` : "None"} />
           <Term k="Late penalty" v={c.penaltyRate ? `${c.penaltyRate}% a month on late amounts` : "None"} />
         </section>

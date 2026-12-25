@@ -4,6 +4,7 @@
 // Admins only. Everything happens in one database transaction and is logged.
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -20,7 +21,7 @@ import {
   reservationReports,
 } from "@/db/schema";
 import { planFor } from "@/data/projects";
-import { MAX_RESERVATION_DAYS } from "@/data/terms";
+import { BALANCE_THROUGH, MAX_RESERVATION_DAYS } from "@/data/terms";
 import { TAX_PARTIES } from "@/lib/contracts";
 import { addDays, dateToDay, dayToDate, formatDay, todayInManila } from "@/lib/dates";
 import { syncCommission } from "@/lib/commission-sync";
@@ -29,6 +30,7 @@ import { isOpen } from "@/lib/inquiries";
 import { getContract } from "@/lib/queries/contracts";
 import { agentWorksIn } from "@/lib/queries/inquiries";
 import { toCentavos } from "@/lib/money";
+import { emailReportDecision } from "@/lib/notify";
 import { buildSchedule, checkTerms } from "@/lib/schedule";
 import { requirePermission } from "@/lib/session";
 
@@ -91,6 +93,8 @@ const NewContract = z.object({
   downPayment: pesos("down payment"),
   downPaymentMonths: z.coerce.number().int(),
   termMonths: z.coerce.number().int(),
+  // How the balance is paid after the down payment. None for a cash buyer.
+  balanceThrough: z.enum(BALANCE_THROUGH).nullable().default(null),
   interestRate: rate("interest rate", 36),
   penaltyRate: rate("late penalty", 10),
   reservedOn: day,
@@ -126,6 +130,7 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
     reservedOn: d.reservedOn,
     downPaymentFirstDue: d.downPaymentFirstDue,
     balanceFirstDue: d.balanceFirstDue,
+    balanceThrough: d.balanceThrough,
   };
   const problem = checkTerms(terms);
   if (problem) return { ok: false, error: problem };
@@ -226,6 +231,7 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
           downPayment: pesoString(d.downPayment),
           downPaymentMonths: d.downPaymentMonths,
           termMonths: d.termMonths,
+          balanceThrough: d.balanceThrough,
           interestRate: d.interestRate.toFixed(2),
           penaltyRate: d.penaltyRate.toFixed(2),
           monthlyAmortization: pesoString(schedule.monthly),
@@ -280,6 +286,7 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
             ...(d.cashDiscount ? { cashDiscount: pesoString(d.cashDiscount) } : {}),
             total: pesoString(schedule.total),
             ...(coBuyerIds.length ? { buyers: coBuyerIds.length + 1 } : {}),
+            ...(d.balanceThrough ? { balanceThrough: d.balanceThrough } : {}),
           },
         },
         {
@@ -335,6 +342,10 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
     if (!result) return { ok: false, error: `Lot ${lot.code} was just reserved by someone else.` };
     refresh(result.id);
     revalidatePath("/payments");
+    if (report) {
+      const { agentId, buyerName } = report;
+      after(() => emailReportDecision(agentId, { lot: lot.code, buyer: buyerName, confirmed: true, contractNo: result.contractNo }));
+    }
     return {
       ok: true,
       id: result.id,

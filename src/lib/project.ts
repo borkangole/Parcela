@@ -51,6 +51,13 @@ export const getMySubdivisions = cache(async (): Promise<string[]> => {
   return row?.subdivisions ?? [];
 });
 
+/** Whether Parcela emails this person (on unless they turned it off). */
+export const getMyEmails = cache(async (): Promise<boolean> => {
+  const me = await requireUser();
+  const [row] = await db.select({ emails: userSettings.emails }).from(userSettings).where(eq(userSettings.userId, me.id));
+  return row?.emails ?? true;
+});
+
 /**
  * The subdivisions this person may see at all. Admins: every one. An agent: the ones an admin
  * assigned them to on the Agents page (none, until they're assigned).
@@ -66,9 +73,13 @@ export const getAllowedProjects = cache(async (): Promise<ProjectRef[]> => {
   return list.filter((p) => rows.some((r) => r.projectId === p.id));
 });
 
-/** The subdivisions this person sees: the ones they picked (of those allowed), or all allowed. */
+/**
+ * The subdivisions this person sees. Admins: the ones they picked, or all. Agents: always every
+ * one the office assigned them to; they don't choose.
+ */
 export const getShownProjects = cache(async (): Promise<ProjectRef[]> => {
-  const [list, picked] = await Promise.all([getAllowedProjects(), getMySubdivisions()]);
+  const [me, list, picked] = await Promise.all([requireUser(), getAllowedProjects(), getMySubdivisions()]);
+  if (!can(me.role, { agent: ["manage"] })) return list;
   const chosen = list.filter((p) => picked.includes(p.slug));
   return chosen.length ? chosen : list;
 });

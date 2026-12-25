@@ -176,7 +176,11 @@ export function possession(
 export const centsToPesos = (c: number) => c / 100;
 
 /** Names for saved schedule lines, like the preview: "Down payment 2 of 3", "Month 5 of 36". */
-export function labelLines<T extends { kind: ScheduleKind }>(lines: T[]): (T & { label: string })[] {
+export function labelLines<T extends { kind: ScheduleKind }>(
+  lines: T[],
+  /** Who pays the balance in one go, named on its line. */
+  through?: "PAG_IBIG" | "BANK" | "IN_HOUSE" | null,
+): (T & { label: string })[] {
   const total: Record<ScheduleKind, number> = { RESERVATION: 0, DOWN_PAYMENT: 0, MONTHLY: 0, BALANCE: 0 };
   for (const l of lines) total[l.kind]++;
   const seen: Record<ScheduleKind, number> = { RESERVATION: 0, DOWN_PAYMENT: 0, MONTHLY: 0, BALANCE: 0 };
@@ -187,7 +191,11 @@ export function labelLines<T extends { kind: ScheduleKind }>(lines: T[]): (T & {
       l.kind === "RESERVATION"
         ? "Reservation fee"
         : l.kind === "BALANCE"
-          ? "Balance"
+          ? through === "PAG_IBIG"
+            ? "Balance, through Pag-IBIG"
+            : through === "BANK"
+              ? "Balance, through a bank loan"
+              : "Balance"
           : l.kind === "DOWN_PAYMENT"
             ? n === 1
               ? "Down payment"

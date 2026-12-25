@@ -5,6 +5,7 @@ import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { type SettingsResult, updateContractDefaults, updateProjectDetails } from "@/actions/settings";
+import { EmailSwitch } from "@/components/account/email-switch";
 import { ChangePasswordForm } from "@/components/account/change-password-form";
 import { SubdivisionPicker, type SubdivisionOption } from "@/components/account/subdivision-picker";
 import { Field, Money, Picks, Suffix, Toggle } from "@/components/forms/fields";
@@ -21,7 +22,15 @@ import type { CommissionRule } from "@/lib/queries/commissions";
 import type { ProjectSettings } from "@/lib/queries/settings";
 import { addMonths, buildSchedule, checkTerms } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
-import { DOWN_PAYMENT_MONTH_CHOICES, MAX_RESERVATION_DAYS, RESERVATION_DAY_CHOICES } from "@/data/terms";
+import {
+  BALANCE_THROUGH,
+  BALANCE_THROUGH_LABEL,
+  type BalanceThrough,
+  DOWN_PAYMENT_MONTH_CHOICES,
+  MAX_RESERVATION_DAYS,
+  monthsLabel,
+  RESERVATION_DAY_CHOICES,
+} from "@/data/terms";
 
 const peso = (c: number) => formatPesoExact(c / 100);
 const EXAMPLE_PRICE = 100_000_000; // ₱1,000,000 in centavos, for the worked example
@@ -39,7 +48,7 @@ export function SettingsWorkspace({
   projects: ProjectSettings[];
   rule: CommissionRule;
   today: string;
-  me: { name: string; email: string; role: string };
+  me: { name: string; email: string; role: string; emails: boolean };
 }) {
   return (
     <div className="space-y-6">
@@ -76,6 +85,13 @@ export function SettingsWorkspace({
             <Info k="Email" v={me.email} />
             <Info k="Role" v={me.role} />
           </dl>
+          <div className="mb-6 border-b border-border/80 pb-6">
+            <p className="mb-1 text-[0.875rem] font-medium text-ink">Emails</p>
+            <EmailSwitch
+              on={me.emails}
+              what="At 7 AM, the office's list for the day: reservations to confirm, payments to verify, notices due, new defaults. Only on days with something on it."
+            />
+          </div>
           <ChangePasswordForm />
         </Card>
         <div className="min-w-0 space-y-6">
@@ -141,6 +157,8 @@ function TermsCard({
 }) {
   const [form, setForm] = useState<Form>(() => toForm(defaults));
   const [rfInDp, setRfInDp] = useState(defaults.reservationInDownPayment);
+  const [through, setThrough] = useState<BalanceThrough>(defaults.balanceThrough);
+  const inHouse = through === "IN_HOUSE";
   const [taxes, setTaxes] = useState<Record<(typeof TAXES)[number][0], TaxParty>>({
     cgtPaidBy: defaults.cgtPaidBy,
     dstPaidBy: defaults.dstPaidBy,
@@ -154,13 +172,15 @@ function TermsCard({
   const dirty =
     JSON.stringify(form) !== JSON.stringify(toForm(defaults)) ||
     rfInDp !== defaults.reservationInDownPayment ||
+    through !== defaults.balanceThrough ||
     TAXES.some(([k]) => taxes[k] !== defaults[k]);
 
   // The worked example: what a ₱1,000,000 lot would cost under these terms.
   const rf = toCentavos(form.reservationFee || "0");
   const days = Math.floor(Number(form.reservationDays));
   const dpMonths = Math.floor(Number(form.downPaymentMonths));
-  const term = Math.floor(Number(form.termMonths));
+  // A Pag-IBIG or bank loan pays the balance in one go; only in-house can be monthly.
+  const term = inHouse ? Math.floor(Number(form.termMonths)) : 0;
   const numbersOk =
     rf !== null &&
     [form.downPaymentPercent, form.interestRate, form.penaltyRate].every((s) => s.trim() !== "" && Number.isFinite(Number(s))) &&
@@ -181,6 +201,7 @@ function TermsCard({
       reservedOn: today,
       downPaymentFirstDue: dpFirst,
       balanceFirstDue: addMonths(dpFirst, dpMonths),
+      balanceThrough: through,
     };
     const problem = checkTerms(terms);
     if (problem) return { problem };
@@ -214,6 +235,7 @@ function TermsCard({
               downPaymentPercent: form.downPaymentPercent,
               reservationInDownPayment: rfInDp,
               downPaymentMonths: form.downPaymentMonths,
+              balanceThrough: through,
               termMonths: form.termMonths,
               cashDiscountPercent: form.cashDiscountPercent,
               interestRate: form.interestRate,
@@ -252,11 +274,11 @@ function TermsCard({
               <Field label="Down payment" htmlFor="t-dp">
                 <Suffix id="t-dp" value={form.downPaymentPercent} onChange={set("downPaymentPercent")} suffix="% of price" />
               </Field>
-              <Field label="Paid over" htmlFor="t-dpm" note="Monthly. The buyer picks 6 months or 1 year.">
+              <Field label="Paid over" htmlFor="t-dpm" note="Monthly. The buyer picks 6, 12, 18 or 24 months.">
                 <Suffix id="t-dpm" value={form.downPaymentMonths} onChange={set("downPaymentMonths")} suffix="months" />
                 <Picks
                   label="Down payment over"
-                  options={DOWN_PAYMENT_MONTH_CHOICES.map((n) => [n, n === 12 ? "1 year" : `${n} months`] as const)}
+                  options={DOWN_PAYMENT_MONTH_CHOICES.map((n) => [n, monthsLabel(n)] as const)}
                   value={DOWN_PAYMENT_MONTH_CHOICES.find((n) => form.downPaymentMonths === String(n)) ?? null}
                   onPick={(n) => set("downPaymentMonths")(String(n))}
                 />
@@ -268,9 +290,24 @@ function TermsCard({
             </Group>
 
             <Group title="Balance">
-              <Field label="Monthly payments" htmlFor="t-term" note="0 = the balance in one payment.">
-                <Suffix id="t-term" value={form.termMonths} onChange={set("termMonths")} suffix="months" />
-              </Field>
+              <div className="space-y-1.5 sm:col-span-2">
+                <p className="text-[0.8125rem] font-medium text-ink">Paid through</p>
+                <Toggle
+                  value={through}
+                  onChange={(v) => setThrough(v as BalanceThrough)}
+                  options={BALANCE_THROUGH.map((b) => [b, BALANCE_THROUGH_LABEL[b]])}
+                />
+                <p className="text-[0.75rem] text-grey">
+                  {inHouse
+                    ? "The buyer pays AAAC, after the down payment."
+                    : "The loan pays the balance in one go, after the down payment months."}
+                </p>
+              </div>
+              {inHouse ? (
+                <Field label="Monthly payments" htmlFor="t-term" note="0 = the balance in one payment.">
+                  <Suffix id="t-term" value={form.termMonths} onChange={set("termMonths")} suffix="months" />
+                </Field>
+              ) : null}
               <Field label="Interest" htmlFor="t-int">
                 <Suffix id="t-int" value={form.interestRate} onChange={set("interestRate")} suffix="% a year" />
               </Field>
@@ -340,6 +377,7 @@ function TermsCard({
                 onClick={() => {
                   setForm(toForm(defaults));
                   setRfInDp(defaults.reservationInDownPayment);
+                  setThrough(defaults.balanceThrough);
                   setTaxes({
                     cgtPaidBy: defaults.cgtPaidBy,
                     dstPaidBy: defaults.dstPaidBy,
@@ -391,7 +429,7 @@ function Example({
       {terms.termMonths > 0 ? (
         <Line k={`Then ${formatNumber(terms.termMonths)} months`} v={`${peso(schedule.monthly)} a month`} />
       ) : balance.length ? (
-        <Line k="Then the balance" v={peso(balance[0].amount)} />
+        <Line k={`Then ${balance[0].label.replace("Balance", "the balance")}`} v={peso(balance[0].amount)} />
       ) : null}
       {schedule.interest > 0 ? <Line k="Interest in total" v={peso(schedule.interest)} /> : null}
       <div className="border-t border-border/80 pt-2">

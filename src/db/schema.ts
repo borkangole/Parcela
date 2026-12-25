@@ -200,6 +200,10 @@ export const contractStatus = pgEnum("contract_status", ["RESERVED", "ACTIVE", "
 // Who shoulders a tax or fee. Empty (null) = not agreed yet.
 export const taxParty = pgEnum("tax_party", ["SELLER", "BUYER", "SHARED"]);
 
+// How the balance after the down payment is paid: a Pag-IBIG or bank loan (paid in one go once
+// approved), or in-house (to AAAC, monthly or in one payment).
+export const balanceThrough = pgEnum("balance_through", ["PAG_IBIG", "BANK", "IN_HOUSE"]);
+
 // Closing steps after full payment, in order.
 export const titleTransferStatus = pgEnum("title_transfer_status", [
   "NOT_STARTED",
@@ -233,6 +237,8 @@ export const contracts = pgTable(
     // toward the price.)
     reservationInDownPayment: boolean("reservation_in_down_payment").notNull().default(true),
     downPaymentMonths: integer("down_payment_months").notNull().default(1), // DP spread over this many months
+    // Empty on contracts made before AAAC chose between Pag-IBIG, bank and in-house: paid in-house.
+    balanceThrough: balanceThrough("balance_through"),
     termMonths: integer("term_months").notNull().default(0), // 0 = balance paid in one go
     interestRate: percent("interest_rate").notNull().default("0"), // annual %
     penaltyRate: percent("penalty_rate").notNull().default("0"), // % per month late
@@ -415,7 +421,7 @@ export const reservationReports = pgTable(
     referenceNo: text("reference_no"),
     notes: text("notes"),
     reportedById: text("reported_by_id").notNull(), // the agent's login
-    // The day it counts for: reports after the 8 PM cut-off count for the next day.
+    // The day it counts for: reports after the 9 PM cut-off count for the next day.
     countsOn: date("counts_on", { mode: "string" }).notNull(),
     status: reportStatus("status").notNull().default("PENDING"),
     decidedById: text("decided_by_id"),
@@ -542,6 +548,8 @@ export const userSettings = pgTable("user_settings", {
     .primaryKey()
     .references(() => user.id, { onDelete: "cascade" }),
   subdivisions: text("subdivisions").array().notNull().default(sql`'{}'::text[]`),
+  // Parcela's emails to this person: the 7 AM summary, and news about their own reservations.
+  emails: boolean("emails").notNull().default(true),
   updatedAt: updatedAt(),
 });
 

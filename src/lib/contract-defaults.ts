@@ -1,7 +1,7 @@
 // The standard terms a new contract starts from. Shared by the Settings page (to edit them),
 // the server (to check and save them) and the contract form (to pre-fill it).
 import { z } from "zod";
-import { DEFAULT_TERMS, MAX_RESERVATION_DAYS, PROJECT_TERMS } from "../data/terms";
+import { BALANCE_THROUGH, DEFAULT_TERMS, MAX_RESERVATION_DAYS, PROJECT_TERMS } from "../data/terms";
 
 const party = z.enum(["SELLER", "BUYER", "SHARED"]);
 const num = (label: string, min: number, max: number, whole = false) =>
@@ -18,6 +18,7 @@ export const ContractDefaultsSchema = z
     downPaymentPercent: num("down payment", 0, 100),
     reservationInDownPayment: z.boolean(),
     downPaymentMonths: num("down payment months", 1, 36, true),
+    balanceThrough: z.enum(BALANCE_THROUGH),
     termMonths: num("term", 0, 240, true),
     cashDiscountPercent: num("cash discount", 0, 50),
     interestRate: num("interest rate", 0, 36),

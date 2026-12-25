@@ -67,4 +67,8 @@ docker image ls --format '{{.Repository}}:{{.Tag}}' "$1" | while read -r image; 
   docker image rm "$image" >/dev/null || true
 done
 docker image prune -f >/dev/null
+# The 7 AM email. Set up here, so a server prepared before it existed gets it too. Runs every
+# hour and goes ahead only at 7 in Manila, whatever time zone the server's clock keeps.
+( crontab -l 2>/dev/null | grep -v "send-digest.sh"; echo "0 * * * * $PWD/send-digest.sh >> $PWD/backups/email.log 2>&1" ) | crontab - ||
+  echo "Couldn't set the 7 AM email's schedule. The site itself is live."
 echo "Live: $2 at https://$(setting SITE_ADDRESS)"

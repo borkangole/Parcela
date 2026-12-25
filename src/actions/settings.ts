@@ -47,6 +47,22 @@ export async function setShownSubdivisions(raw: unknown): Promise<SettingsResult
   return { ok: true, message: value.length ? "Showing only the subdivision you picked." : "Showing every subdivision." };
 }
 
+// ─────────────────────────── Emails ───────────────────────────
+
+/** Turns Parcela's emails to you on or off. Anyone signed in can set their own. */
+export async function setMyEmails(raw: unknown): Promise<SettingsResult> {
+  const me = await requireUser();
+  const parsed = z.boolean().safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Pick on or off." };
+  await db
+    .insert(userSettings)
+    .values({ userId: me.id, emails: parsed.data })
+    .onConflictDoUpdate({ target: userSettings.userId, set: { emails: parsed.data, updatedAt: new Date() } });
+  revalidatePath("/agent/account");
+  revalidatePath("/settings");
+  return { ok: true, message: parsed.data ? "Emails are on." : "Emails are off." };
+}
+
 // ─────────────────────────── Standard contract terms ───────────────────────────
 
 export async function updateContractDefaults(raw: unknown): Promise<SettingsResult> {

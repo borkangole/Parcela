@@ -1,6 +1,7 @@
 // Every history entry, in words. Shared by each record's own History panel and the
 // History page, so a change reads the same wherever it shows up.
 // Plain functions, no "use client": the server and the browser both call them.
+import { BALANCE_THROUGH_LABEL, type BalanceThrough } from "../data/terms";
 import { EVENT_KIND_LABEL, type EventKind } from "./calendar";
 import { NOTICE_DELIVERY_LABEL, type NoticeDelivery, type NoticeNumber, ORDINAL } from "./notices";
 import { COMMISSION_STATUS_LABEL, type CommissionStatus, TRIGGER_LABEL, type CommissionTrigger } from "./commissions";
@@ -28,7 +29,7 @@ export function describeContractEvent(e: AuditEntry): string {
     case "contract.created":
       return `Reserved Lot ${s(after.lot)} at ${peso(after.price)} (${peso(after.total)} in all)${
         after.buyers ? `, ${s(after.buyers)} buyers` : ""
-      }`;
+      }${after.balanceThrough ? `, balance ${BALANCE_THROUGH_LABEL[after.balanceThrough as BalanceThrough] ?? s(after.balanceThrough)}` : ""}`;
     case "contract.extended":
       return `Reservation extended to ${formatDay(s(after.until))}`;
     case "contract.cancelled":
@@ -277,7 +278,8 @@ const TERM_LABEL: Record<string, string> = {
   reservationDays: "Days a reservation holds",
   downPaymentPercent: "Down payment",
   downPaymentMonths: "Down payment months",
-  termMonths: "Term",
+  balanceThrough: "Balance paid through",
+  termMonths: "In-house term",
   cashDiscountPercent: "Cash discount",
   interestRate: "Interest rate",
   penaltyRate: "Late penalty",
@@ -292,6 +294,7 @@ const TERM_LABEL: Record<string, string> = {
 
 function term(k: string, v: unknown): string {
   if (k.endsWith("PaidBy")) return TAX_PARTY_LABEL[v as TaxParty] ?? s(v);
+  if (k === "balanceThrough") return BALANCE_THROUGH_LABEL[v as BalanceThrough] ?? s(v);
   if (k === "reservationFee") return peso(v);
   if (k.endsWith("Percent") || k.endsWith("Rate")) return `${s(v)}%`;
   if (k.endsWith("Months")) return `${s(v)} months`;

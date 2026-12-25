@@ -11,6 +11,10 @@ x-app-env: &app-env
   DATABASE_URL: postgresql://parcela:${POSTGRES_PASSWORD:?}@db:5432/parcela
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
   BETTER_AUTH_URL: https://${SITE_ADDRESS:?}
+  # Email (see GUIDE.md). Empty: emails are only written to the log.
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
+  EMAIL_FROM: ${EMAIL_FROM:-}
+  EMAIL_TEST_TO: ${EMAIL_TEST_TO:-}
 
 services:
   app:

@@ -19,6 +19,14 @@ export type Terms = {
   reservedOn: string; // YYYY-MM-DD
   downPaymentFirstDue: string; // YYYY-MM-DD
   balanceFirstDue: string; // YYYY-MM-DD
+  /** Who pays the balance in one go: named on its line. Monthly balances are in-house. */
+  balanceThrough?: "PAG_IBIG" | "BANK" | "IN_HOUSE" | null;
+};
+
+const BALANCE_LINE: Record<"PAG_IBIG" | "BANK" | "IN_HOUSE", string> = {
+  PAG_IBIG: "Balance, through Pag-IBIG",
+  BANK: "Balance, through a bank loan",
+  IN_HOUSE: "Balance",
 };
 
 export type Schedule = {
@@ -56,6 +64,9 @@ export function checkTerms(t: Terms): string | null {
   if (t.downPaymentMonths < 1 || t.downPaymentMonths > 36) return "Spread the down payment over 1 to 36 months.";
   if (t.termMonths < 0 || t.termMonths > 240) return "The term can be up to 240 months (20 years).";
   if (t.interestRate < 0 || t.interestRate > 36) return "Interest can be 0 to 36% a year.";
+  if (t.balanceThrough && t.balanceThrough !== "IN_HOUSE" && t.termMonths !== 0) {
+    return "A Pag-IBIG or bank loan pays the balance in one go. Monthly payments are for in-house.";
+  }
   if (t.downPaymentFirstDue < t.reservedOn) return "The down payment can't be due before the reservation.";
   if (t.balanceFirstDue < t.reservedOn) return "The balance can't be due before the reservation.";
   return null;
@@ -86,7 +97,8 @@ export function buildSchedule(t: Terms): Schedule {
   let monthly = 0;
 
   if (financed > 0 && t.termMonths === 0) {
-    lines.push({ kind: "BALANCE", label: "Balance", dueOn: t.balanceFirstDue, amount: financed });
+    const label = BALANCE_LINE[t.balanceThrough ?? "IN_HOUSE"];
+    lines.push({ kind: "BALANCE", label, dueOn: t.balanceFirstDue, amount: financed });
   } else if (financed > 0) {
     const n = t.termMonths;
     const i = t.interestRate / 100 / 12;

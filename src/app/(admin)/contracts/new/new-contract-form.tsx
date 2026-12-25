@@ -18,7 +18,15 @@ import { Button } from "@/components/ui/button";
 import { Field, Money, Picks, Section, Select, Suffix, Toggle } from "@/components/forms/fields";
 import { LotMapToggle } from "@/components/inquiries/lot-map-picker";
 import { Input } from "@/components/ui/input";
-import { DOWN_PAYMENT_MONTH_CHOICES, MAX_RESERVATION_DAYS, RESERVATION_DAY_CHOICES } from "@/data/terms";
+import {
+  BALANCE_THROUGH,
+  BALANCE_THROUGH_LABEL,
+  type BalanceThrough,
+  DOWN_PAYMENT_MONTH_CHOICES,
+  MAX_RESERVATION_DAYS,
+  monthsLabel,
+  RESERVATION_DAY_CHOICES,
+} from "@/data/terms";
 import type { ContractDefaults } from "@/lib/contract-defaults";
 import { TAX_PARTIES, TAX_PARTY_LABEL, TAXES, type TaxParty } from "@/lib/contracts";
 import { addDays, formatDay } from "@/lib/dates";
@@ -108,7 +116,7 @@ export function NewContractForm({
   const [pay, setPay] = useState<"installment" | "cash">("installment");
   const [discount, setDiscount] = useState(String(defaults.cashDiscountPercent));
   const [reservationFee, setReservationFee] = useState(report ? trim(report.amount / 100) : String(defaults.reservationFee));
-  // A reported reservation counts from its day (the next day when reported after 8 PM).
+  // A reported reservation counts from its day (the next day when reported after the 9 PM cut-off).
   const [reservedOn, setReservedOn] = useState(report?.countsOn ?? today);
   const [holdsUntil, setHoldsUntil] = useState<string | null>(null); // null = follow the default
   const [dpMode, setDpMode] = useState<"percent" | "amount">("percent");
@@ -116,6 +124,9 @@ export function NewContractForm({
   const [rfInDp, setRfInDp] = useState(defaults.reservationInDownPayment);
   const [dpMonths, setDpMonths] = useState(String(defaults.downPaymentMonths));
   const [dpFirst, setDpFirst] = useState<string | null>(null);
+  // The balance after the down payment: a Pag-IBIG or bank loan pays it in one go; in-house,
+  // the buyer pays AAAC, monthly or in one payment.
+  const [through, setThrough] = useState<BalanceThrough>(defaults.balanceThrough);
   const [plan, setPlan] = useState<"monthly" | "full">(defaults.termMonths > 0 ? "monthly" : "full");
   const [termMonths, setTermMonths] = useState(String(defaults.termMonths || 36));
   const [interest, setInterest] = useState(String(defaults.interestRate));
@@ -144,6 +155,7 @@ export function NewContractForm({
       setDpValue(String(d.downPaymentPercent));
       setRfInDp(d.reservationInDownPayment);
       setDpMonths(String(d.downPaymentMonths));
+      setThrough(d.balanceThrough);
       setPlan(d.termMonths > 0 ? "monthly" : "full");
       setTermMonths(String(d.termMonths || 36));
       setInterest(String(d.interestRate));
@@ -180,7 +192,8 @@ export function NewContractForm({
       : priceC !== null && Number.isFinite(Number(dpValue))
         ? Math.round((priceC * Number(dpValue)) / 100)
         : null;
-  const term = plan === "full" ? 0 : Math.floor(Number(termMonths) || 0);
+  const inHouse = through === "IN_HOUSE";
+  const term = !inHouse || plan === "full" ? 0 : Math.floor(Number(termMonths) || 0);
   const terms =
     cash && priceC !== null && rfC !== null
       ? {
@@ -208,6 +221,7 @@ export function NewContractForm({
             reservedOn,
             downPaymentFirstDue: dpFirstDue,
             balanceFirstDue,
+            balanceThrough: through,
           }
         : null;
   const problem = !terms
@@ -216,7 +230,7 @@ export function NewContractForm({
       : "Check the amounts: numbers only, like 20000 or 20,000.50."
     : cash && !discountOk
       ? "The cash discount can be 0 to 50%."
-      : !cash && plan === "monthly" && term < 1
+      : !cash && inHouse && plan === "monthly" && term < 1
         ? "Enter how many months for the balance."
         : checkTerms(terms);
   // Cheap to rebuild on every keystroke: a few hundred lines at most.
@@ -241,7 +255,8 @@ export function NewContractForm({
         downPayment: (terms.downPayment / 100).toFixed(2),
         downPaymentMonths: terms.downPaymentMonths,
         termMonths: terms.termMonths,
-        interestRate: String(terms.interestRate),
+        balanceThrough: cash ? null : through,
+        interestRate: String(cash || !inHouse ? 0 : terms.interestRate),
         penaltyRate: penalty,
         reservedOn,
         reservationExpiresOn: holds,
@@ -531,7 +546,7 @@ export function NewContractForm({
                   <Suffix id="c-dpm" value={dpMonths} onChange={setDpMonths} suffix="months" />
                   <Picks
                     label="Down payment over"
-                    options={DOWN_PAYMENT_MONTH_CHOICES.map((n) => [n, n === 12 ? "1 year" : `${n} months`] as const)}
+                    options={DOWN_PAYMENT_MONTH_CHOICES.map((n) => [n, monthsLabel(n)] as const)}
                     value={DOWN_PAYMENT_MONTH_CHOICES.find((n) => n === Number(dpMonths)) ?? null}
                     onPick={(n) => setDpMonths(String(n))}
                   />
@@ -554,6 +569,19 @@ export function NewContractForm({
               title="Balance"
               aside={
                 <Toggle
+                  value={through}
+                  onChange={(v) => setThrough(v as BalanceThrough)}
+                  options={BALANCE_THROUGH.map((b) => [b, BALANCE_THROUGH_LABEL[b]])}
+                />
+              }
+            >
+              <p className="-mt-2 text-[0.8125rem] text-grey">
+                {inHouse
+                  ? "The buyer pays AAAC directly, after the down payment."
+                  : `Paid in one go by the buyer's ${through === "PAG_IBIG" ? "Pag-IBIG" : "bank"} loan, after the down payment. The down payment months give time to get the loan approved.`}
+              </p>
+              {inHouse ? (
+                <Toggle
                   value={plan}
                   onChange={(v) => setPlan(v as "monthly" | "full")}
                   options={[
@@ -561,10 +589,9 @@ export function NewContractForm({
                     ["full", "In one payment"],
                   ]}
                 />
-              }
-            >
+              ) : null}
               <div className="grid gap-4 sm:grid-cols-3">
-                {plan === "monthly" ? (
+                {inHouse && plan === "monthly" ? (
                   <>
                     <Field label="Over" htmlFor="c-term">
                       <Suffix id="c-term" value={termMonths} onChange={setTermMonths} suffix="months" />
@@ -574,11 +601,11 @@ export function NewContractForm({
                     </Field>
                   </>
                 ) : null}
-                <Field label={plan === "monthly" ? "First month due" : "Due on"} htmlFor="c-bal">
+                <Field label={inHouse && plan === "monthly" ? "First month due" : "Due on"} htmlFor="c-bal">
                   <Input id="c-bal" type="date" value={balanceFirstDue} onChange={(e) => setBalanceFirst(e.target.value)} className="h-9" />
                 </Field>
               </div>
-              <Field label="Late penalty" htmlFor="c-pen" note="A percent of the late amount, each month it stays late. AAAC's contracts use none.">
+              <Field label="Late penalty" htmlFor="c-pen" note="A percent of the late amount, each month it stays late.">
                 <Suffix id="c-pen" value={penalty} onChange={setPenalty} suffix="% a month" className="sm:max-w-[12rem]" />
               </Field>
             </Section>

@@ -60,7 +60,7 @@ function Row({ r }: { r: ReportRow }) {
           </p>
           <p className="mt-0.5 text-[0.8125rem] text-grey">
             Reported {reportedAt(r.reportedAt)}
-            {late ? `, after 8 PM: counts for ${formatDay(r.countsOn)}` : ""}
+            {late ? `, after the cut-off: counts for ${formatDay(r.countsOn)}` : ""}
           </p>
           {r.notes ? <p className="mt-1 text-[0.8125rem] text-ink">“{r.notes}”</p> : null}
         </div>

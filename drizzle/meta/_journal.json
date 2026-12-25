@@ -141,6 +141,20 @@
       "when": 1797867402534,
       "tag": "0019_costa_preciosa_position",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797868939933,
+      "tag": "0020_email_setting",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798213015297,
+      "tag": "0021_balance_through",
+      "breakpoints": true
     }
   ]
 }

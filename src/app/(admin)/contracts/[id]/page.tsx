@@ -336,7 +336,13 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
               )}
               <Pair
                 k="Balance"
-                v={c.termMonths ? `${c.termMonths} months, ${peso(c.monthly)} a month` : "In one payment"}
+                v={
+                  c.termMonths
+                    ? `In-house, ${c.termMonths} months, ${peso(c.monthly)} a month`
+                    : c.balanceThrough && c.balanceThrough !== "IN_HOUSE"
+                      ? `Through ${c.balanceThrough === "PAG_IBIG" ? "Pag-IBIG" : "a bank loan"}, in one payment`
+                      : "In one payment"
+                }
               />
               <Pair k="Interest" v={c.interestRate ? `${c.interestRate}% a year` : "None"} />
               <Pair k="Late penalty" v={c.penaltyRate ? `${c.penaltyRate}% a month` : "None"} />

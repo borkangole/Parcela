@@ -66,6 +66,34 @@ ssh root@SERVER_IP /opt/parcela/set-domain.sh yourdomain.com
 ```
 Add the new address to the ArcGIS key too, or the Satellite map won't load.
 
+### 9. Emails
+Parcela emails agents and the office at 7 AM (what's due today), and tells an agent when the
+office answers a reservation they reported. Until this step, emails are only written to
+`backups/email.log`. You need the domain from step 8 first.
+1. Sign up at **resend.com** (with AAAC's email if you can). The free plan is enough.
+2. **Domains > Add domain**: your domain. Add the DNS records it shows where you bought the
+   domain, then wait for **Verified**.
+3. **API Keys > Create**, with **Sending access** only. Copy it; it's shown once.
+4. Put them on the server (no spaces or quotes), using your domain:
+```
+ssh -t root@SERVER_IP nano /opt/parcela/.env
+```
+```
+RESEND_API_KEY=re_...
+EMAIL_FROM=Parcela <notify@yourdomain.com>
+```
+5. Restart, then see today's emails without sending them:
+```
+ssh root@SERVER_IP /opt/parcela/restart.sh
+ssh root@SERVER_IP /opt/parcela/send-digest.sh --dry
+```
+**To try it before the domain is ready:** leave `EMAIL_FROM` empty and set `EMAIL_TEST_TO` to the
+email you signed up to Resend with. Every email then goes to you, marked with who it was for.
+Empty `EMAIL_TEST_TO` again when you're done, and restart.
+
+Each person can turn their emails off: agents in Account, admins in Settings. An agent's email is
+the one on the Agents page, or else their login's.
+
 ## Day to day
 
 | To do | Command (after `ssh -t root@SERVER_IP`) |
@@ -73,6 +101,8 @@ Add the new address to the ArcGIS key too, or the Satellite map won't load.
 | Check that all is well (monthly) | `/opt/parcela/status.sh` |
 | Go back to the version before | `/opt/parcela/deploy.sh --rollback` |
 | Back up now | `/opt/parcela/backup.sh` |
+| Send today's 7 AM emails now | `/opt/parcela/send-digest.sh --now` |
+| What the emails did | `tail -50 /opt/parcela/backups/email.log` |
 | See the backups | `ls /opt/parcela/backups` |
 | Test that a backup works (every few months) | `/opt/parcela/restore.sh --test backups/FILE` |
 | Put a backup back (replaces the live data) | `/opt/parcela/restore.sh backups/FILE` |

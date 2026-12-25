@@ -159,7 +159,8 @@ export type ContractRow = {
   forfeited: boolean; // cancelled by AAAC after the 3 notices
 };
 
-export async function getContracts(filter: { projectIds?: string[] } = {}): Promise<ContractRow[]> {
+/** Every contract, or only those in some subdivisions. `today` is for the 7 AM email's tests. */
+export async function getContracts(filter: { projectIds?: string[]; today?: string } = {}): Promise<ContractRow[]> {
   const rows = await db
     .select({
       id: contracts.id,
@@ -177,6 +178,7 @@ export async function getContracts(filter: { projectIds?: string[] } = {}): Prom
       reservationExpiresAt: contracts.reservationExpiresAt,
       forfeited: contracts.forfeited,
       siteSlug: projects.slug,
+      balanceThrough: contracts.balanceThrough,
     })
     .from(contracts)
     .innerJoin(buyers, eq(buyers.id, contracts.buyerId))
@@ -194,10 +196,10 @@ export async function getContracts(filter: { projectIds?: string[] } = {}): Prom
     coBuyersByContract(ids),
     noticesByContract(ids),
   ]);
-  const today = todayInManila();
+  const today = filter.today ?? todayInManila();
 
   return rows.map((r) => {
-    const sched = labelLines(lines.get(r.id) ?? []);
+    const sched = labelLines(lines.get(r.id) ?? [], r.balanceThrough);
     const alloc = allocate(sched, paid.get(r.id) ?? 0, today);
     const open = r.status !== "CANCELLED";
     const next = open ? alloc.find((l) => l.state !== "PAID") : undefined;
@@ -265,8 +267,8 @@ export async function getContract(id: string) {
     noticesByContract([id]),
   ]);
   const today = todayInManila();
-  const schedule: AllocatedLine[] = allocate(labelLines(lines.get(id) ?? []), paid.get(id) ?? 0, today);
   const c = row.contract;
+  const schedule: AllocatedLine[] = allocate(labelLines(lines.get(id) ?? [], c.balanceThrough), paid.get(id) ?? 0, today);
   const stands = standing(schedule, c.status);
   const reservationExpiresOn = c.reservationExpiresAt ? dateToDay(c.reservationExpiresAt) : null;
   const found = forfeitureCase(
@@ -286,6 +288,7 @@ export async function getContract(id: string) {
     reservationInDownPayment: c.reservationInDownPayment,
     downPaymentMonths: c.downPaymentMonths,
     termMonths: c.termMonths,
+    balanceThrough: c.balanceThrough,
     interestRate: Number(c.interestRate),
     penaltyRate: Number(c.penaltyRate),
     monthly: cents(c.monthlyAmortization),

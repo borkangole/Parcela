@@ -3,6 +3,7 @@
 //
 //   npm run demo:setup        make (or remake) parcela_demo with fresh demo data
 //   npm run build             once, while you still have internet
+//   npm run demo:empty        same database, but empty: the lots and one office login only
 //   npm run demo:start        open http://localhost:3000 on the demo data
 //
 // Logins (password admin123, or the one given to demo:setup): admin@gmail.com,
@@ -22,7 +23,9 @@ if (process.argv[2] === "start") {
   console.log(`Parcela on the demo data: http://localhost:3000`);
   run("npx next start -p 3000");
 } else {
-  const password = process.argv[2] || "admin123";
+  // "empty": no buyers, agents, sales or payments, to test every flow from zero.
+  const empty = process.argv[2] === "empty";
+  const password = (empty ? process.argv[3] : process.argv[2]) || "admin123";
   const server = new URL(process.env.DATABASE_URL);
   server.pathname = "/postgres";
   const client = new pg.Client({ connectionString: server.toString() });
@@ -30,9 +33,10 @@ if (process.argv[2] === "start") {
   await client.query(`DROP DATABASE IF EXISTS ${NAME} WITH (FORCE)`);
   await client.query(`CREATE DATABASE ${NAME}`);
   await client.end();
-  console.log(`Made a fresh ${NAME} database. Loading the demo…`);
+  console.log(`Made a fresh ${NAME} database. Loading the ${empty ? "lots" : "demo"}…`);
   run("npm run db:migrate");
   run("npm run db:seed");
-  run(`npm run db:demo -- "${password}"`);
+  if (empty) run(`npm run create-admin -- "Office Admin" admin@gmail.com "${password}"`);
+  else run(`npm run db:demo -- "${password}"`);
   console.log(`\nDone. Next: npm run build (once, online), then npm run demo:start`);
 }

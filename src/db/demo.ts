@@ -13,6 +13,7 @@
 import "dotenv/config";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { PLANS } from "../data/projects";
+import { CUTOFF_HOUR } from "../data/terms";
 import { syncCommission } from "../lib/commission-sync";
 import { withDefaults } from "../lib/contract-defaults";
 import { amountToStart, statusFromPaid } from "../lib/contracts";
@@ -94,6 +95,14 @@ const RATE: Record<string, number> = { "costa-preciosa": 320000, consolacion: 28
 type Plan = "term" | "cash" | "year";
 // Reservations an admin let hold longer than the standard 15 days (30 at most).
 const HELD_LONGER: Record<string, number> = { "CN-61": 25 };
+
+const TERMS_BEFORE_DEC_MEETING = {
+  reservationFee: 20000,
+  reservationDays: 15,
+  downPaymentPercent: 20,
+  downPaymentMonths: 6,
+  penaltyRate: 0,
+} as const;
 
 type Scenario = "ok" | "missed1" | "missed2" | "default" | "reserved" | "cancelled" | "unverified";
 const SALES: [string, string, string, Plan, number, Scenario][] = [
@@ -222,8 +231,10 @@ async function main() {
     const [lot] = await db.select().from(lots).where(and(eq(lots.projectId, proj.id), eq(lots.code, code)));
     if (!lot) throw new Error(`No lot ${code} in ${proj.name}.`);
 
-    // AAAC's standard terms for the subdivision (Settings), as a new contract would get them.
-    const std = withDefaults(proj.contractDefaults, slug);
+    // AAAC's standard terms for the subdivision as they were when these sales were made, before
+    // the 2nd meeting (₱20,000 held 15 days, 20% down over 6 months, the balance in-house, no
+    // penalty). Contracts keep the terms they were signed with; new ones get today's.
+    const std = { ...withDefaults(proj.contractDefaults, slug), ...TERMS_BEFORE_DEC_MEETING };
     const listPrice = Math.round(Number(lot.totalPrice) * 100);
     const cashDiscount = plan === "cash" ? Math.round((listPrice * std.cashDiscountPercent) / 100) : 0;
     const price = listPrice - cashDiscount;
@@ -570,7 +581,7 @@ async function main() {
   }
 
   // Reservations agents reported from their phones, waiting for the office: one today, and
-  // one sent last night after the 8 PM cut-off, so it counts for today.
+  // one sent last night after the 9 PM cut-off, so it counts for today. Today's fee.
   const todayAt = new Date(`${TODAY}T10:30:00+08:00`);
   const REPORTS: [number, string, string, string, string, Date, string | null][] = [
     // [agent, lot, buyer, phone, receipt, reported at, notes]
@@ -581,7 +592,10 @@ async function main() {
     const lot = lotByCode.get(code);
     const reportedById = userIds[agentIdx];
     if (!lot || lot.status !== "AVAILABLE" || !reportedById) continue;
-    const late = Number(reportedAt.toLocaleString("en-US", { timeZone: "Asia/Manila", hour: "numeric", hourCycle: "h23" })) >= 20;
+    const late =
+      Number(reportedAt.toLocaleString("en-US", { timeZone: "Asia/Manila", hour: "numeric", hourCycle: "h23" })) >= CUTOFF_HOUR;
+    const site = projs.find((p) => p.id === lot.projectId);
+    const fee = withDefaults(site?.contractDefaults, site?.slug).reservationFee.toFixed(2);
     const countsOn = late ? addDays(todayInManila(reportedAt), 1) : todayInManila(reportedAt);
     const [r] = await db
       .insert(reservationReports)
@@ -591,7 +605,7 @@ async function main() {
         buyerName,
         buyerPhone,
         receiptNo,
-        amount: "20000.00",
+        amount: fee,
         method: "CASH",
         notes,
         reportedById,
@@ -606,7 +620,7 @@ async function main() {
         action: "reservation.reported",
         entity: "reservation_report",
         entityId: r.id,
-        after: { lot: code, buyer: buyerName, receiptNo, amount: "20000.00", countsOn },
+        after: { lot: code, buyer: buyerName, receiptNo, amount: fee, countsOn },
         createdAt: reportedAt,
       },
       {

@@ -63,6 +63,11 @@ SITE_ADDRESS=$SITE
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 
+# Email (GUIDE.md, "Emails"). Empty: emails are only written to the log.
+RESEND_API_KEY=
+EMAIL_FROM=
+EMAIL_TEST_TO=
+
 # The nightly copy kept off this server (Cloudflare R2). Fill in all four to turn it on.
 R2_ENDPOINT=
 R2_BUCKET=

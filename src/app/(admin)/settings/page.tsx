@@ -7,7 +7,7 @@ import { PageTitle } from "@/components/app/page-header";
 import { PeopleSkeleton } from "@/components/people/people-skeleton";
 import { todayInManila } from "@/lib/dates";
 import { ROLE_LABELS, type RoleName } from "@/lib/permissions";
-import { getMySubdivisions, getProjects, getSubdivisionOptions } from "@/lib/project";
+import { getMyEmails, getMySubdivisions, getProjects, getSubdivisionOptions } from "@/lib/project";
 import { getCommissionRule } from "@/lib/queries/commissions";
 import { getProjectSettings } from "@/lib/queries/settings";
 import { requirePermission } from "@/lib/session";
@@ -27,11 +27,12 @@ async function Settings() {
   await connection();
   const user = await requirePermission({ settings: ["manage"] });
   const list = await getProjects();
-  const [projects, rule, options, picked] = await Promise.all([
+  const [projects, rule, options, picked, emails] = await Promise.all([
     Promise.all(list.map((p) => getProjectSettings(p.id))),
     getCommissionRule(),
     getSubdivisionOptions(),
     getMySubdivisions(),
+    getMyEmails(),
   ]);
 
   return (
@@ -50,6 +51,7 @@ async function Settings() {
           name: user.name,
           email: user.email,
           role: ROLE_LABELS[(user.role as RoleName) ?? "agent"] ?? user.role ?? "",
+          emails,
         }}
       />
     </div>

@@ -3,19 +3,21 @@
 // Reservations agents report from their phones, and the office's answer.
 //
 // The agent collects the reservation fee, issues the official receipt and reports it here.
-// The lot is held at once (first report wins), so no one else can sell it. Reports from 8 PM
+// The lot is held at once (first report wins), so no one else can sell it. Reports from 9 PM
 // on count for the next day. The office then confirms it by making the contract (the
 // contract form, started from the report) or rejects it, which puts the lot back on sale.
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
 import { auditLogs, inquiries, lots, payments, reservationReports } from "@/db/schema";
-import { CUTOFF_HOUR } from "@/data/terms";
+import { CUTOFF_HOUR, CUTOFF_LABEL } from "@/data/terms";
 import { addDays, formatDay, hourInManila, todayInManila } from "@/lib/dates";
 import { brokeUniqueRule } from "@/lib/db-errors";
 import { isOpen, normalizePhone } from "@/lib/inquiries";
 import { toCentavos } from "@/lib/money";
+import { emailReportDecision } from "@/lib/notify";
 import { PAYMENT_METHODS } from "@/lib/payments";
 import { agentWorksIn, getAgentForUser } from "@/lib/queries/inquiries";
 import { requirePermission } from "@/lib/session";
@@ -28,7 +30,7 @@ function refresh() {
   for (const p of ["/agent", "/agent/lots", "/contracts", "/contracts/new", "/dashboard", "/lots", "/inquiries"]) revalidatePath(p);
 }
 
-/** The day a report made now counts for: today, or tomorrow from the 8 PM cut-off on. */
+/** The day a report made now counts for: today, or tomorrow from the 9 PM cut-off on. */
 function countsOnNow(now = new Date()) {
   const today = todayInManila(now);
   return hourInManila(now) >= CUTOFF_HOUR ? addDays(today, 1) : today;
@@ -143,7 +145,7 @@ export async function reportReservation(raw: unknown): Promise<ReportResult> {
       ok: true,
       id,
       message: late
-        ? `Lot ${lot.code} is held for ${d.buyerName}. It's past 8 PM, so this counts for ${formatDay(countsOn)}. The office will confirm it.`
+        ? `Lot ${lot.code} is held for ${d.buyerName}. It's past ${CUTOFF_LABEL}, so this counts for ${formatDay(countsOn)}. The office will confirm it.`
         : `Lot ${lot.code} is held for ${d.buyerName}. The office will confirm it.`,
     };
   } catch (err) {
@@ -194,5 +196,7 @@ export async function rejectReport(raw: unknown): Promise<ReportResult> {
     ]);
   });
   refresh();
+  // The agent hears by email, after the answer is saved.
+  after(() => emailReportDecision(r.agentId, { lot: lot?.code ?? "", buyer: r.buyerName, confirmed: false, reason }));
   return { ok: true, id, message: `Rejected. Lot ${lot?.code ?? ""} is back on sale.` };
 }
