@@ -25,6 +25,8 @@ export type AgentLot = {
   totalPrice: string | null;
   site: string;
   siteName: string;
+  /** Agents may report a reservation here. Off: they add an inquiry and the office reserves. */
+  canReport: boolean;
 };
 
 const TAKEN: Record<Exclude<LotStatus, "AVAILABLE">, { label: string; note: string; dot: string }> = {
@@ -181,7 +183,15 @@ function LotCard({ lot }: { lot: AgentLot }) {
         {free ? "Available. You can offer it." : `${taken?.label}. ${taken?.note}`}
       </p>
 
-      {free ? (
+      {free && !lot.canReport ? (
+        <div className="space-y-2">
+          <Button size="lg" className="h-12 w-full text-[0.9375rem]" nativeButton={false} render={<Link href={`/agent?lot=${code}`} />}>
+            <MessageSquarePlus />
+            Add an inquiry
+          </Button>
+          <p className="text-[0.8125rem] text-grey">When the buyer pays the reservation, the office reserves the lot for you.</p>
+        </div>
+      ) : free ? (
         <div className="grid gap-2 sm:grid-cols-2">
           <Button
             size="lg"

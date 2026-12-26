@@ -46,6 +46,7 @@ export const CONSOLACION: ProjectPlan = {
   blocks: consolacion.BLOCKS,
   others: consolacion.OTHER_AREAS,
   map: { size: consolacionMap.MAP_SIZE, lots: consolacionMap.LOT_SHAPES, others: consolacionMap.OTHER_SHAPES },
+  pricePerSqm: consolacion.PRICE_PER_SQM,
 };
 
 export const PLANS: ProjectPlan[] = [COSTA_PRECIOSA, CONSOLACION];
@@ -130,4 +131,11 @@ export function overviewPlan(only?: string[]): ProjectPlan {
       others: sites.flatMap((s) => s.plan.map.others.map((o) => move(o, s.place.at))),
     },
   };
+}
+
+/** A lot's list price from its plan, if the plan has prices: [₱ per sq.m., ₱ total]. */
+export function planPrice(plan: ProjectPlan, lot: { area: number; corner?: true }): [number, number] | null {
+  if (!plan.pricePerSqm) return null;
+  const rate = lot.corner ? plan.pricePerSqm.corner : plan.pricePerSqm.regular;
+  return [rate, Math.round(lot.area * rate * 100) / 100];
 }

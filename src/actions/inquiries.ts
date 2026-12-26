@@ -18,7 +18,7 @@ import {
   normalizePhone,
 } from "@/lib/inquiries";
 import { can } from "@/lib/permissions";
-import { agentWorksIn, getAgentForUser } from "@/lib/queries/inquiries";
+import { agentWorksIn, getAgentForUser, lotOpenToAgents } from "@/lib/queries/inquiries";
 import { requirePermission } from "@/lib/session";
 
 export type InquiryResult = { ok: true; message: string; id: string } | { ok: false; error: string };
@@ -84,6 +84,10 @@ export async function saveInquiry(raw: unknown): Promise<InquiryResult> {
     const [agent] = await db.select({ id: agents.id, active: agents.active }).from(agents).where(eq(agents.id, d.agentId));
     if (!agent || !agent.active) return { ok: false, error: "Pick an active agent." };
     agentId = agent.id;
+  }
+  // An agent can't note a lot in a subdivision that isn't open to agents yet.
+  if (!isAdmin && d.lotId && !(await lotOpenToAgents(d.lotId))) {
+    return { ok: false, error: "That subdivision isn't open to agents yet. Leave the lot empty, or ask the office." };
   }
   // The lot must be in a subdivision the agent works in.
   if (d.lotId && agentId && !(await agentWorksIn(agentId, d.lotId))) {

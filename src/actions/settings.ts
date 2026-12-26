@@ -63,6 +63,55 @@ export async function setMyEmails(raw: unknown): Promise<SettingsResult> {
   return { ok: true, message: parsed.data ? "Emails are on." : "Emails are off." };
 }
 
+// ─────────────────────────── Open to agents ───────────────────────────
+
+/** Opens a subdivision to agents, or keeps it for the office only while it's set up. */
+export async function setOpenToAgents(projectId: string, open: boolean): Promise<SettingsResult> {
+  const user = await requirePermission({ settings: ["manage"] });
+  if (typeof open !== "boolean") return { ok: false, error: "Pick on or off." };
+  const p = await project(projectId);
+  if (!p) return { ok: false, error: "The project isn't set up yet. Run the seed first." };
+  if (p.openToAgents === open) return { ok: true, message: "Nothing changed." };
+  await db.transaction(async (tx) => {
+    await tx.update(projects).set({ openToAgents: open }).where(eq(projects.id, p.id));
+    await tx.insert(auditLogs).values({
+      actorId: user.id,
+      action: "project.opened_to_agents",
+      entity: "project",
+      entityId: p.id,
+      before: { open: p.openToAgents },
+      after: { open },
+    });
+  });
+  revalidatePath("/", "layout");
+  return { ok: true, message: open ? `Agents now see ${p.name}.` : `${p.name} is for the office only now.` };
+}
+
+/** Lets agents report reservations they collected, or leaves reserving to the office (agents bring leads). */
+export async function setAgentsReport(projectId: string, on: boolean): Promise<SettingsResult> {
+  const user = await requirePermission({ settings: ["manage"] });
+  if (typeof on !== "boolean") return { ok: false, error: "Pick on or off." };
+  const p = await project(projectId);
+  if (!p) return { ok: false, error: "The project isn't set up yet. Run the seed first." };
+  if (p.agentsReport === on) return { ok: true, message: "Nothing changed." };
+  await db.transaction(async (tx) => {
+    await tx.update(projects).set({ agentsReport: on }).where(eq(projects.id, p.id));
+    await tx.insert(auditLogs).values({
+      actorId: user.id,
+      action: "project.agents_report",
+      entity: "project",
+      entityId: p.id,
+      before: { on: p.agentsReport },
+      after: { on },
+    });
+  });
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    message: on ? `Agents can report reservations in ${p.name}.` : `In ${p.name}, agents add inquiries and the office reserves.`,
+  };
+}
+
 // ─────────────────────────── Standard contract terms ───────────────────────────
 
 export async function updateContractDefaults(raw: unknown): Promise<SettingsResult> {

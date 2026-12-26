@@ -4,8 +4,8 @@
 import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { type SettingsResult, updateContractDefaults, updateProjectDetails } from "@/actions/settings";
-import { EmailSwitch } from "@/components/account/email-switch";
+import { type SettingsResult, setAgentsReport, setOpenToAgents, updateContractDefaults, updateProjectDetails } from "@/actions/settings";
+import { EmailSwitch, SaveSwitch } from "@/components/account/email-switch";
 import { ChangePasswordForm } from "@/components/account/change-password-form";
 import { SubdivisionPicker, type SubdivisionOption } from "@/components/account/subdivision-picker";
 import { Field, Money, Picks, Suffix, Toggle } from "@/components/forms/fields";
@@ -27,6 +27,7 @@ import {
   BALANCE_THROUGH_LABEL,
   type BalanceThrough,
   DOWN_PAYMENT_MONTH_CHOICES,
+  IN_HOUSE_MONTH_CHOICES,
   MAX_RESERVATION_DAYS,
   monthsLabel,
   RESERVATION_DAY_CHOICES,
@@ -118,6 +119,8 @@ type Form = Record<
   | "reservationDays"
   | "downPaymentPercent"
   | "downPaymentMonths"
+  | "dpInterestRate"
+  | "dpInterestFreeMonths"
   | "termMonths"
   | "cashDiscountPercent"
   | "interestRate"
@@ -133,6 +136,8 @@ const toForm = (d: ContractDefaults): Form => ({
   reservationDays: String(d.reservationDays),
   downPaymentPercent: String(d.downPaymentPercent),
   downPaymentMonths: String(d.downPaymentMonths),
+  dpInterestRate: String(d.dpInterestRate),
+  dpInterestFreeMonths: String(d.dpInterestFreeMonths),
   termMonths: String(d.termMonths),
   cashDiscountPercent: String(d.cashDiscountPercent),
   interestRate: String(d.interestRate),
@@ -183,7 +188,9 @@ function TermsCard({
   const term = inHouse ? Math.floor(Number(form.termMonths)) : 0;
   const numbersOk =
     rf !== null &&
-    [form.downPaymentPercent, form.interestRate, form.penaltyRate].every((s) => s.trim() !== "" && Number.isFinite(Number(s))) &&
+    [form.downPaymentPercent, form.interestRate, form.penaltyRate, form.dpInterestRate, form.dpInterestFreeMonths].every(
+      (s) => s.trim() !== "" && Number.isFinite(Number(s)),
+    ) &&
     days >= 1 &&
     dpMonths >= 1 &&
     term >= 0;
@@ -196,6 +203,7 @@ function TermsCard({
       reservationInDownPayment: rfInDp,
       downPayment: Math.round((EXAMPLE_PRICE * Number(form.downPaymentPercent)) / 100),
       downPaymentMonths: dpMonths,
+      downPaymentInterestRate: dpMonths > Number(form.dpInterestFreeMonths) ? Number(form.dpInterestRate) : 0,
       termMonths: term,
       interestRate: Number(form.interestRate),
       reservedOn: today,
@@ -235,6 +243,8 @@ function TermsCard({
               downPaymentPercent: form.downPaymentPercent,
               reservationInDownPayment: rfInDp,
               downPaymentMonths: form.downPaymentMonths,
+              dpInterestRate: form.dpInterestRate,
+              dpInterestFreeMonths: form.dpInterestFreeMonths,
               balanceThrough: through,
               termMonths: form.termMonths,
               cashDiscountPercent: form.cashDiscountPercent,
@@ -274,7 +284,7 @@ function TermsCard({
               <Field label="Down payment" htmlFor="t-dp">
                 <Suffix id="t-dp" value={form.downPaymentPercent} onChange={set("downPaymentPercent")} suffix="% of price" />
               </Field>
-              <Field label="Paid over" htmlFor="t-dpm" note="Monthly. The buyer picks 6, 12, 18 or 24 months.">
+              <Field label="Paid over" htmlFor="t-dpm" note="Monthly. The buyer picks 12, 16, 18 or 24 months.">
                 <Suffix id="t-dpm" value={form.downPaymentMonths} onChange={set("downPaymentMonths")} suffix="months" />
                 <Picks
                   label="Down payment over"
@@ -282,6 +292,12 @@ function TermsCard({
                   value={DOWN_PAYMENT_MONTH_CHOICES.find((n) => form.downPaymentMonths === String(n)) ?? null}
                   onPick={(n) => set("downPaymentMonths")(String(n))}
                 />
+              </Field>
+              <Field label="Interest" htmlFor="t-dpi" note="On what's still owed, in equal monthly payments. 0 for none.">
+                <Suffix id="t-dpi" value={form.dpInterestRate} onChange={set("dpInterestRate")} suffix="% a month" />
+              </Field>
+              <Field label="No interest up to" htmlFor="t-dpf" note="Months. Longer down payments pay the interest.">
+                <Suffix id="t-dpf" value={form.dpInterestFreeMonths} onChange={set("dpInterestFreeMonths")} suffix="months" />
               </Field>
               <label className="flex items-center gap-2 text-[0.8125rem] text-ink sm:col-span-2">
                 <input type="checkbox" className="size-4 accent-ink" checked={rfInDp} onChange={(e) => setRfInDp(e.target.checked)} />
@@ -306,6 +322,12 @@ function TermsCard({
               {inHouse ? (
                 <Field label="Monthly payments" htmlFor="t-term" note="0 = the balance in one payment.">
                   <Suffix id="t-term" value={form.termMonths} onChange={set("termMonths")} suffix="months" />
+                  <Picks
+                    label="In-house over"
+                    options={IN_HOUSE_MONTH_CHOICES.map((n) => [n, monthsLabel(n)] as const)}
+                    value={IN_HOUSE_MONTH_CHOICES.find((n) => form.termMonths === String(n)) ?? null}
+                    onPick={(n) => set("termMonths")(String(n))}
+                  />
                 </Field>
               ) : null}
               <Field label="Interest" htmlFor="t-int">
@@ -460,6 +482,32 @@ function ProjectCard({ project }: { project: ProjectSettings }) {
         <Line k="Area" v={`${formatNumber(project.grossArea)} sq.m.`} />
         <Line k="Lots for sale" v={String(project.saleableLots)} />
       </dl>
+      <div className="mb-5 border-y border-border/60 py-4">
+        <p className="mb-1 text-[0.875rem] font-medium text-ink">Open to agents</p>
+        <SaveSwitch
+          key={`${project.id}-${project.openToAgents}`}
+          on={project.openToAgents}
+          label={`Open ${project.name} to agents`}
+          what={
+            project.openToAgents
+              ? "Agents assigned here see its lots and add inquiries."
+              : "Off: only the office sees it. Turn on when it's ready to sell."
+          }
+          save={(open) => setOpenToAgents(project.id, open)}
+        />
+        <p className="mt-4 mb-1 text-[0.875rem] font-medium text-ink">Agents report reservations</p>
+        <SaveSwitch
+          key={`${project.id}-${project.agentsReport}`}
+          on={project.agentsReport}
+          label={`Agents can report reservations in ${project.name}`}
+          what={
+            project.agentsReport
+              ? "Agents can hold a lot and report the reservation fee they collected. The office confirms it."
+              : "Off: agents bring leads (inquiries). The office reserves the lot when the buyer pays."
+          }
+          save={(on) => setAgentsReport(project.id, on)}
+        />
+      </div>
       <form
         className="space-y-4"
         onSubmit={(e) => {

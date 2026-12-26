@@ -94,6 +94,17 @@ Empty `EMAIL_TEST_TO` again when you're done, and restart.
 Each person can turn their emails off: agents in Account, admins in Settings. An agent's email is
 the one on the Agents page, or else their login's.
 
+### 10. Existing buyers (once, before the office starts)
+The client fills in the **AAAC existing buyers** sheet (one row per buyer, one row per payment) and
+you download it as .xlsx. Add the agents on the Agents page first: the sheet names them. Then:
+```
+scp existing-buyers.xlsx root@SERVER_IP:/opt/parcela/
+ssh root@SERVER_IP /opt/parcela/import-buyers.sh /opt/parcela/existing-buyers.xlsx
+```
+That only checks: it lists each contract it would make, or every problem with its row number.
+Fix the sheet and run it again until it's clean, then add `--save` (it backs up first). Try it
+on your laptop before that: `npm run import:buyers -- existing-buyers.xlsx`.
+
 ## Day to day
 
 | To do | Command (after `ssh -t root@SERVER_IP`) |

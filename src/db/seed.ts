@@ -6,8 +6,11 @@
 import "dotenv/config";
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { db } from "./index";
-import { PLANS } from "../data/projects";
+import { PLANS, planPrice } from "../data/projects";
 import { blocks, contracts, events, inquiries, lots, projects } from "./schema";
+
+// Subdivisions the office keeps to itself at first, until AAAC opens them to agents in Settings.
+const OFFICE_ONLY_AT_START = ["costa-preciosa"];
 
 async function main() {
   for (const plan of PLANS) {
@@ -20,7 +23,15 @@ async function main() {
     // Matched by slug, so a name changed in Settings stays as it is.
     const [project] = await db
       .insert(projects)
-      .values({ slug: plan.slug, name: plan.name, location: plan.location, grossArea: plan.grossArea, ...placement })
+      .values({
+        slug: plan.slug,
+        name: plan.name,
+        location: plan.location,
+        grossArea: plan.grossArea,
+        ...placement,
+        // A new database starts with only Consolacion open to agents (AAAC opens it first).
+        openToAgents: !OFFICE_ONLY_AT_START.includes(plan.slug),
+      })
       .onConflictDoUpdate({ target: projects.slug, set: { grossArea: plan.grossArea, ...placement } })
       .returning();
 
@@ -32,6 +43,7 @@ async function main() {
         .onConflictDoUpdate({ target: [blocks.projectId, blocks.name], set: { area } })
         .returning();
       for (const lot of blockLots) {
+        const price = planPrice(plan, lot);
         lotRows.push({
           projectId: project.id,
           blockId: block.id,
@@ -40,6 +52,7 @@ async function main() {
           status: lot.onHold ? "UNAVAILABLE" : "AVAILABLE",
           area: lot.area.toFixed(3),
           notes: lot.onHold ?? null,
+          ...(price ? { pricePerSqm: price[0].toFixed(2), totalPrice: price[1].toFixed(2) } : {}),
         });
       }
     }
@@ -59,6 +72,9 @@ async function main() {
           type: sql`excluded.type`,
           area: sql`excluded.area`,
           notes: sql`coalesce(excluded.notes, ${lots.notes})`,
+          // A price set in the app stays; the plan's list price only fills a lot without one.
+          pricePerSqm: sql`coalesce(${lots.pricePerSqm}, excluded.price_per_sqm)`,
+          totalPrice: sql`coalesce(${lots.totalPrice}, excluded.total_price)`,
         },
       });
 

@@ -1,6 +1,6 @@
 // Data for the Contracts and Buyers pages.
 import "server-only";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
@@ -29,6 +29,7 @@ import {
 } from "@/lib/contracts";
 import { addDays, dateToDay, todayInManila } from "@/lib/dates";
 import { type Forfeiture, forfeitureCase, forfeitureOf, type Notice, type NoticeNumber } from "@/lib/notices";
+import { proofsFor } from "@/lib/proofs";
 import type { ScheduleKind } from "@/lib/schedule";
 
 const cents = (s: string | number | null) => Math.round(Number(s ?? 0) * 100);
@@ -287,6 +288,7 @@ export async function getContract(id: string) {
     downPayment: cents(c.downPayment),
     reservationInDownPayment: c.reservationInDownPayment,
     downPaymentMonths: c.downPaymentMonths,
+    downPaymentInterestRate: Number(c.downPaymentInterestRate),
     termMonths: c.termMonths,
     balanceThrough: c.balanceThrough,
     interestRate: Number(c.interestRate),
@@ -405,6 +407,8 @@ export type PaymentRow = {
   voidedBy: string | null;
   voidedAt: string | null;
   voidReason: string | null;
+  /** A photo or PDF of the payment, if one was attached. */
+  proofId: string | null;
 };
 
 /** Payments, newest first: all of them, or one contract's. */
@@ -436,6 +440,7 @@ export async function getPayments(filter: { contractId?: string; projectIds?: st
       ),
     )
     .orderBy(desc(payments.paidAt), desc(payments.createdAt));
+  const proofs = await proofsFor("payment", rows.map((x) => x.p.id));
 
   return rows.map(({ p, ...r }) => ({
     id: p.id,
@@ -458,6 +463,7 @@ export async function getPayments(filter: { contractId?: string; projectIds?: st
     voidedBy: r.voidedBy,
     voidedAt: p.voidedAt?.toISOString() ?? null,
     voidReason: p.voidReason,
+    proofId: proofs.get(p.id) ?? null,
   }));
 }
 
@@ -493,8 +499,18 @@ export async function suggestReceiptNo(): Promise<string> {
     .limit(1);
   const m = last?.receiptNo.match(/^(.*?)(\d+)$/);
   if (!m) return "";
-  const next = String(Number(m[2]) + 1).padStart(m[2].length, "0");
-  return `${m[1]}${next}`;
+  // Receipts aren't always typed in order, so skip any number already used.
+  const used = new Set(
+    (
+      await db
+        .select({ receiptNo: payments.receiptNo })
+        .from(payments)
+        .where(like(payments.receiptNo, `${m[1]}%`))
+    ).map((r) => r.receiptNo),
+  );
+  let n = Number(m[2]) + 1;
+  while (used.has(`${m[1]}${String(n).padStart(m[2].length, "0")}`)) n++;
+  return `${m[1]}${String(n).padStart(m[2].length, "0")}`;
 }
 
 /** Scheduled amounts still unpaid that fall due in the next `days` days, soonest first. */

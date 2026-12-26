@@ -90,6 +90,9 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
   // "/agent?reserveLot=E" (a lot tapped on the map) opens a reservation report for that lot.
   const reserveCode = typeof params.reserveLot === "string" ? params.reserveLot : null;
   const reserveLot = reserveCode ? lots.find((l) => matchesLotCode(l.code, reserveCode)) : undefined;
+  // Where agents may report reservations. Elsewhere they bring leads and the office reserves.
+  const reportSites = new Set(allowed.filter((p) => p.agentsReport).map((p) => p.slug));
+  const reportLots = lots.filter((l) => reportSites.has(l.site));
 
   return (
     <div className="space-y-6">
@@ -105,16 +108,18 @@ async function Home({ searchParams }: Pick<PageProps<"/agent">, "searchParams">)
         startOpenId={typeof params.open === "string" && rows.some((r) => r.id === params.open) ? params.open : undefined}
         reminders={<MyReservations rows={ending} agentFirstName={firstName} />}
         report={
+          reportSites.size ? (
           <ReportReservation
-            lots={lots}
+            lots={reportLots}
             inquiries={rows
               .filter((r) => isOpen(r.status))
               .map((r) => ({ id: r.id, clientName: r.clientName, phone: r.phone, lotId: r.lotId }))}
             reports={reports}
             feeBySite={Object.fromEntries(fees)}
             startInquiryId={typeof params.reserve === "string" ? params.reserve : undefined}
-            startLotId={reserveLot?.status === "AVAILABLE" ? reserveLot.id : undefined}
+            startLotId={reserveLot?.status === "AVAILABLE" && reportSites.has(reserveLot.site) ? reserveLot.id : undefined}
           />
+          ) : null
         }
       />
       <MyCommissions rows={commissions} />

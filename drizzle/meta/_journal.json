@@ -155,6 +155,34 @@
       "when": 1798213015297,
       "tag": "0021_balance_through",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798214114204,
+      "tag": "0022_proofs_and_office_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798215067764,
+      "tag": "0023_consolacion_prices",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798215508033,
+      "tag": "0024_price_list_terms",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798229677647,
+      "tag": "0025_agents_report",
+      "breakpoints": true
     }
   ]
 }

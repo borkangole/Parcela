@@ -278,7 +278,9 @@ async function Statement({ params }: Pick<PageProps<"/contracts/[id]/statement">
           <Term k="Reservation fee" v={peso(c.reservationFee)} />
           <Term
             k="Down payment"
-            v={`${peso(c.downPayment)}${c.downPaymentMonths > 1 ? ` over ${c.downPaymentMonths} months` : ""}`}
+            v={`${peso(c.downPayment)}${c.downPaymentMonths > 1 ? ` over ${c.downPaymentMonths} months` : ""}${
+                  c.downPaymentInterestRate ? `, ${c.downPaymentInterestRate}% a month interest` : ""
+                }`}
           />
           <Term
             k="Balance"

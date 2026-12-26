@@ -18,6 +18,7 @@ import { syncCommission } from "@/lib/commission-sync";
 import { brokeUniqueRule } from "@/lib/db-errors";
 import { toCentavos } from "@/lib/money";
 import { requirePermission } from "@/lib/session";
+import { attachProof } from "@/lib/proofs";
 
 export type PaymentResult = { ok: true; message: string; paymentId?: string } | { ok: false; error: string };
 
@@ -94,6 +95,8 @@ const Record = z.object({
   receiptNo: z.string().trim().min(1, "Enter the official receipt number.").max(40),
   notes: z.string().trim().max(500),
   verifyNow: z.boolean(),
+  // A photo or PDF of the payment, uploaded first (POST /api/proofs).
+  proofId: z.string().max(40).optional(),
 });
 
 export async function recordPayment(raw: unknown): Promise<PaymentResult> {
@@ -148,6 +151,7 @@ export async function recordPayment(raw: unknown): Promise<PaymentResult> {
           ...(d.verifyNow ? { verifiedAt: now, verifiedById: user.id } : {}),
         })
         .returning({ id: payments.id });
+      await attachProof(tx, d.proofId, user.id, { paymentId: p.id });
       await tx.insert(auditLogs).values({
         actorId: user.id,
         action: d.verifyNow ? "payment.recorded_verified" : "payment.recorded",

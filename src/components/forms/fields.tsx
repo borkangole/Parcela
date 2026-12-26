@@ -113,7 +113,7 @@ export function Suffix({
         inputMode="decimal"
         className="h-9 tabular-nums"
         // Room for the unit on the right, sized to it so the number is never hidden.
-        style={{ paddingRight: `${suffix.length * 0.5 + 1.25}rem` }}
+        style={{ paddingRight: `${suffix.length * 0.42 + 1}rem` }}
       />
       <span aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[0.8125rem] text-grey">
         {suffix}

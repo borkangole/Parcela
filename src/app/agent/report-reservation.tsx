@@ -9,6 +9,7 @@ import { useRef, useState, useTransition } from "react";
 import { reportReservation } from "@/actions/reservations";
 import { Field, Money, Picks, Select } from "@/components/forms/fields";
 import { LotMapToggle } from "@/components/inquiries/lot-map-picker";
+import { ProofLink, ProofPicker } from "@/components/payments/proof-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -137,6 +138,8 @@ function ReportForm({
   const [referenceNo, setReferenceNo] = useState("");
   const [receiptNo, setReceiptNo] = useState("");
   const [notes, setNotes] = useState("");
+  const [proofId, setProofId] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const late = pastCutoff();
 
   function pickInquiry(id: string) {
@@ -176,6 +179,7 @@ function ReportForm({
             method,
             referenceNo,
             notes,
+            proofId: proofId ?? undefined,
           });
           if (!r.ok) return setError(r.error);
           router.refresh();
@@ -275,14 +279,18 @@ function ReportForm({
           </Field>
         ) : null}
 
+        <Field label="Proof of payment" htmlFor="r-proof" note="A photo of the receipt or deposit slip, or the GCash screenshot.">
+          <ProofPicker id="r-proof" onChange={setProofId} onBusy={setUploading} />
+        </Field>
+
         <Field label="Notes for the office" htmlFor="r-notes">
           <Textarea id="r-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
         </Field>
       </div>
 
       <div className="space-y-2 border-t border-border/80 px-6 py-5">
-        <Button type="submit" size="lg" className="h-12 w-full text-[0.9375rem]" disabled={pending || !ready}>
-          {pending ? "Sending…" : lot ? `Hold Lot ${lot.code} and report it` : "Hold the lot and report it"}
+        <Button type="submit" size="lg" className="h-12 w-full text-[0.9375rem]" disabled={pending || uploading || !ready}>
+          {pending ? "Sending…" : uploading ? "Uploading the file…" : lot ? `Hold Lot ${lot.code} and report it` : "Hold the lot and report it"}
         </Button>
         {error ? (
           <p role="alert" className="text-[0.8125rem] text-cherry">
@@ -320,6 +328,7 @@ function MyReports({ reports }: { reports: ReportRow[] }) {
                   <p className="truncate text-[0.75rem] text-grey">
                     {formatPesoExact(r.amount / 100)} · receipt {r.receiptNo} · {formatDay(r.countsOn)}
                   </p>
+                  {r.proofId ? <ProofLink proofId={r.proofId} className="text-[0.75rem]" /> : null}
                 </div>
                 <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium", s.tone)}>
                   <s.icon className="size-3" aria-hidden />

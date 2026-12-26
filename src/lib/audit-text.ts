@@ -278,6 +278,8 @@ const TERM_LABEL: Record<string, string> = {
   reservationDays: "Days a reservation holds",
   downPaymentPercent: "Down payment",
   downPaymentMonths: "Down payment months",
+  dpInterestRate: "Down payment interest",
+  dpInterestFreeMonths: "No down payment interest up to",
   balanceThrough: "Balance paid through",
   termMonths: "In-house term",
   cashDiscountPercent: "Cash discount",
@@ -296,6 +298,7 @@ function term(k: string, v: unknown): string {
   if (k.endsWith("PaidBy")) return TAX_PARTY_LABEL[v as TaxParty] ?? s(v);
   if (k === "balanceThrough") return BALANCE_THROUGH_LABEL[v as BalanceThrough] ?? s(v);
   if (k === "reservationFee") return peso(v);
+  if (k === "dpInterestRate" || k === "penaltyRate") return `${s(v)}% a month`;
   if (k.endsWith("Percent") || k.endsWith("Rate")) return `${s(v)}%`;
   if (k.endsWith("Months")) return `${s(v)} months`;
   if (k === "secondNoticeDays" || k === "thirdNoticeDays") return `${s(v)} days after the 1st`;
@@ -317,6 +320,10 @@ export function describeProjectEvent(e: AuditEntry): string {
             : `${TERM_LABEL[k] ?? k}: ${term(k, after[k])}`,
         )
         .join(" · ")}`;
+    case "project.agents_report":
+      return after.on ? "Agents can report reservations" : "Agents bring leads only: the office reserves";
+    case "project.opened_to_agents":
+      return after.open ? "Opened to agents" : "Closed to agents: the office only";
     case "project.updated": {
       const before = e.before ?? {};
       const words = { name: "name", location: "location", notes: "notes", ownerName: "owner's name" } as const;

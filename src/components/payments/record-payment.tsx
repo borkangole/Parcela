@@ -17,6 +17,7 @@ import { formatPesoExact } from "@/lib/format";
 import { toCentavos } from "@/lib/money";
 import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "@/lib/payments";
 import { cn } from "@/lib/utils";
+import { ProofPicker } from "@/components/payments/proof-picker";
 
 export type PayableContract = {
   id: string;
@@ -102,6 +103,8 @@ function Form({
   const [referenceNo, setReferenceNo] = useState("");
   const [receiptNo, setReceiptNo] = useState(suggestedReceipt);
   const [notes, setNotes] = useState("");
+  const [proofId, setProofId] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [verifyNow, setVerifyNow] = useState(false);
 
   // What's owed, counting what's already recorded (verified or waiting).
@@ -131,7 +134,17 @@ function Form({
     e.preventDefault();
     setError(null);
     start(async () => {
-      const r = await recordPayment({ contractId, amount, paidOn, method, referenceNo, receiptNo, notes, verifyNow });
+      const r = await recordPayment({
+        contractId,
+        amount,
+        paidOn,
+        method,
+        referenceNo,
+        receiptNo,
+        notes,
+        verifyNow,
+        proofId: proofId ?? undefined,
+      });
       if (!r.ok) return setError(r.error);
       setSaved({ message: r.message, paymentId: r.paymentId });
       router.refresh();
@@ -300,6 +313,10 @@ function Form({
           </Field>
         ) : null}
 
+        <Field label="Proof of payment, optional: deposit slip, GCash screenshot or PDF" htmlFor="p-proof">
+          <ProofPicker id="p-proof" onChange={setProofId} onBusy={setUploading} />
+        </Field>
+
         <Field label="Notes" htmlFor="p-notes">
           <Textarea id="p-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
         </Field>
@@ -318,8 +335,8 @@ function Form({
       </div>
 
       <div className="flex flex-wrap items-center gap-3 px-6 py-6">
-        <Button type="submit" size="lg" className="h-10 px-5" disabled={pending || !c || !amountN || tooMuch || !receiptNo.trim()}>
-          {pending ? "Saving…" : verifyNow ? "Record and verify" : "Record payment"}
+        <Button type="submit" size="lg" className="h-10 px-5" disabled={pending || uploading || !c || !amountN || tooMuch || !receiptNo.trim()}>
+          {pending ? "Saving…" : uploading ? "Uploading the file…" : verifyNow ? "Record and verify" : "Record payment"}
         </Button>
         {error ? (
           <p role="alert" className="text-[0.8125rem] text-cherry">

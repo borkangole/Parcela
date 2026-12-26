@@ -3,7 +3,7 @@ import "server-only";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { planOrder } from "@/data/projects";
-import { agentProjects, agents, blocks, inquiries, lots } from "@/db/schema";
+import { agentProjects, agents, blocks, inquiries, lots, projects } from "@/db/schema";
 import { getProjects } from "@/lib/project";
 import type { LotStatus } from "@/components/lots/lot-status";
 import { type InquirySource, type InquiryStatus, isOpen, normalizePhone } from "@/lib/inquiries";
@@ -133,6 +133,26 @@ export async function agentWorksIn(agentId: string, lotId: string) {
     .innerJoin(lots, eq(lots.projectId, agentProjects.projectId))
     .where(and(eq(agentProjects.agentId, agentId), eq(lots.id, lotId)));
   return Boolean(row);
+}
+
+/** Whether a lot's subdivision is open to agents (some are the office's only while set up). */
+export async function lotOpenToAgents(lotId: string) {
+  const [row] = await db
+    .select({ open: projects.openToAgents })
+    .from(lots)
+    .innerJoin(projects, eq(projects.id, lots.projectId))
+    .where(eq(lots.id, lotId));
+  return Boolean(row?.open);
+}
+
+/** Whether agents may report reservations on this lot's subdivision (off: the office reserves). */
+export async function lotAgentsReport(lotId: string) {
+  const [row] = await db
+    .select({ on: projects.agentsReport })
+    .from(lots)
+    .innerJoin(projects, eq(projects.id, lots.projectId))
+    .where(eq(lots.id, lotId));
+  return Boolean(row?.on);
 }
 
 /** The agent record behind a login, if there is one. */

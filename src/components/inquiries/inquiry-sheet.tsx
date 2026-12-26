@@ -25,6 +25,7 @@ export function InquirySheet({
   today,
   side = "right",
   defaultLotId,
+  canReport = true,
   onClose,
   onCreated,
 }: {
@@ -36,6 +37,8 @@ export function InquirySheet({
   today: string;
   side?: "right" | "bottom";
   defaultLotId?: string;
+  /** An agent may report a reservation from it. Off: the office reserves, so the sheet says so. */
+  canReport?: boolean;
   onClose: () => void;
   onCreated: (id: string) => void;
 }) {
@@ -95,6 +98,7 @@ export function InquirySheet({
             lots={lots}
             agents={agents}
             today={today}
+            canReport={canReport}
             headingRef={heading}
             message={message?.id === inquiry.id ? message.text : null}
             onMessage={(text) => setMessage({ id: inquiry.id, text })}
@@ -117,6 +121,7 @@ function Details({
   lots,
   agents,
   today,
+  canReport,
   headingRef,
   message,
   onMessage,
@@ -126,6 +131,7 @@ function Details({
   lots: LotOption[];
   agents?: AgentOption[];
   today: string;
+  canReport: boolean;
   headingRef: React.RefObject<HTMLElement | null>;
   message: string | null;
   onMessage: (text: string) => void;
@@ -175,7 +181,11 @@ function Details({
           </div>
         ) : null}
 
-        {isOpen(inquiry.status) ? (
+        {isOpen(inquiry.status) && !agents && !canReport ? (
+          <p className="mt-2 rounded-md bg-muted/60 px-3 py-2 text-[0.8125rem] text-ink">
+            Ready to reserve? Tell the office. They take the reservation fee and reserve the lot under your name.
+          </p>
+        ) : isOpen(inquiry.status) ? (
           // The office makes the contract; an agent reports the reservation they collected.
           <Link
             href={agents ? `/contracts/new?inquiry=${inquiry.id}` : `/agent?reserve=${inquiry.id}`}

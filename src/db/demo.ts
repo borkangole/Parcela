@@ -87,7 +87,8 @@ const AGENTS: DemoAgent[] = [
   { fullName: "Teresita Montano", phone: "0917 806 2215", email: "lead@gmail.com", login: true, role: "LEAD", sites: BOTH },
   { fullName: "Dante Villaflor", phone: "0928 415 6620", email: "dante@aaac.ph", login: false, role: "LEAD", sites: ["consolacion"] },
 ];
-const RATE: Record<string, number> = { "costa-preciosa": 320000, consolacion: 285000 }; // centavos per sq.m.
+// Sample prices, for a subdivision without AAAC's list prices yet (centavos per sq.m.).
+const RATE: Record<string, number> = { "costa-preciosa": 320000 };
 
 // Sales: [subdivision, lot, reserved on, plan, agent, what happened]
 // term: the standard down payment (6 months) then monthly; year: the down payment over 1 year;
@@ -101,8 +102,12 @@ const TERMS_BEFORE_DEC_MEETING = {
   reservationDays: 15,
   downPaymentPercent: 20,
   downPaymentMonths: 6,
+  dpInterestRate: 0,
+  interestRate: 0,
   penaltyRate: 0,
 } as const;
+// How many months the balance ran then: Consolacion's contracts mostly 12, Costa Preciosa's 24.
+const TERM_BEFORE: Record<string, number> = { consolacion: 12, "costa-preciosa": 24 };
 
 type Scenario = "ok" | "missed1" | "missed2" | "default" | "reserved" | "cancelled" | "unverified";
 const SALES: [string, string, string, Plan, number, Scenario][] = [
@@ -201,19 +206,20 @@ async function main() {
     if (a.lead !== undefined) await db.update(agents).set({ leadAgentId: agentIds[a.lead] }).where(eq(agents.id, agentIds[i]));
   }
 
-  // Prices on every lot, and title / tax declaration numbers.
+  // Prices on every lot (a subdivision with AAAC's list prices keeps them, from the seed), and
+  // title / tax declaration numbers.
   const projBySlug = new Map(projs.map((p) => [p.slug!, p]));
   const allLots = await db.select().from(lots).where(eq(lots.type, "SALEABLE"));
   let tct = 40211;
   for (const l of allLots) {
     const slug = projs.find((p) => p.id === l.projectId)!.slug!;
+    const listed = l.totalPrice !== null;
     const perSqm = RATE[slug] ?? 300000;
     const total = Math.round((Number(l.area) * perSqm) / 10000) * 10000;
     await db
       .update(lots)
       .set({
-        pricePerSqm: peso(perSqm),
-        totalPrice: peso(total),
+        ...(listed ? {} : { pricePerSqm: peso(perSqm), totalPrice: peso(total) }),
         titleNo: `T-${tct++}`,
         taxDeclarationNo: `TD-${slug === "costa-preciosa" ? "26" : "27"}-${String(tct).slice(-4)}`,
       })
@@ -234,7 +240,7 @@ async function main() {
     // AAAC's standard terms for the subdivision as they were when these sales were made, before
     // the 2nd meeting (₱20,000 held 15 days, 20% down over 6 months, the balance in-house, no
     // penalty). Contracts keep the terms they were signed with; new ones get today's.
-    const std = { ...withDefaults(proj.contractDefaults, slug), ...TERMS_BEFORE_DEC_MEETING };
+    const std = { ...withDefaults(proj.contractDefaults, slug), ...TERMS_BEFORE_DEC_MEETING, termMonths: TERM_BEFORE[slug] ?? 24 };
     const listPrice = Math.round(Number(lot.totalPrice) * 100);
     const cashDiscount = plan === "cash" ? Math.round((listPrice * std.cashDiscountPercent) / 100) : 0;
     const price = listPrice - cashDiscount;
@@ -515,6 +521,8 @@ async function main() {
     ["Jonathan Uy", 3, "LOST", null, "FACEBOOK", null, "Budget too low for the current price list."],
     ["Erlinda Santos", 1, "NEW", "2026-12-04", "OTHER", null, "Saw the tarpaulin on the highway."],
     ["Kevin Dumalagan", 2, "FOLLOWING_UP", "2026-11-27", "WALK_IN", "CN-58", "Asked for a quote with 12-month terms."],
+    // Ready for the office: agents bring leads, the office takes the fee and reserves (Dec 2026).
+    ["Nora Villamor", 0, "FOLLOWING_UP", "2026-11-29", "WALK_IN", "CN-41", "Ready to reserve the corner lot. Coming to the office to pay the ₱15,000."],
   ];
   for (const [i, [clientName, agentIdx, status, followUpOn, source, lotCode, notes]] of LEADS.entries()) {
     await db.insert(inquiries).values({
@@ -581,17 +589,19 @@ async function main() {
   }
 
   // Reservations agents reported from their phones, waiting for the office: one today, and
-  // one sent last night after the 9 PM cut-off, so it counts for today. Today's fee.
+  // one sent last night after the 9 PM cut-off, so it counts for today. Today's fee. Only where
+  // agents may report (off at AAAC since Dec 2026: agents bring leads, the office reserves).
   const todayAt = new Date(`${TODAY}T10:30:00+08:00`);
   const REPORTS: [number, string, string, string, string, Date, string | null][] = [
     // [agent, lot, buyer, phone, receipt, reported at, notes]
-    [0, "466-EE", "Nora Villamor", "0917 284 5531", "AR-2291", todayAt < new Date() ? todayAt : new Date(Date.now() - 5 * 60e3), "Paid cash at the site office. Wants the corner lot."],
+    [0, "CN-41", "Nora Villamor", "0917 284 5531", "AR-2291", todayAt < new Date() ? todayAt : new Date(Date.now() - 5 * 60e3), "Paid cash at the site office. Wants the corner lot."],
     [5, "CN-23", "Jun Paredes", "0928 610 4472", "AR-3107", new Date(`${addDays(TODAY, -1)}T21:15:00+08:00`), null],
   ];
   for (const [agentIdx, code, buyerName, buyerPhone, receiptNo, reportedAt, notes] of REPORTS) {
     const lot = lotByCode.get(code);
     const reportedById = userIds[agentIdx];
     if (!lot || lot.status !== "AVAILABLE" || !reportedById) continue;
+    if (!projs.find((p) => p.id === lot.projectId)?.agentsReport) continue;
     const late =
       Number(reportedAt.toLocaleString("en-US", { timeZone: "Asia/Manila", hour: "numeric", hourCycle: "h23" })) >= CUTOFF_HOUR;
     const site = projs.find((p) => p.id === lot.projectId);

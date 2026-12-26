@@ -18,6 +18,8 @@ export const ContractDefaultsSchema = z
     downPaymentPercent: num("down payment", 0, 100),
     reservationInDownPayment: z.boolean(),
     downPaymentMonths: num("down payment months", 1, 36, true),
+    dpInterestRate: num("down payment interest", 0, 5),
+    dpInterestFreeMonths: num("months with no down payment interest", 0, 36, true),
     balanceThrough: z.enum(BALANCE_THROUGH),
     termMonths: num("term", 0, 240, true),
     cashDiscountPercent: num("cash discount", 0, 50),

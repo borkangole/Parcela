@@ -1,0 +1,2 @@
+-- AAAC (Dec 2026): agents bring leads (inquiries); the office reserves. Off for every subdivision, a switch in Settings.
+ALTER TABLE "projects" ADD COLUMN "agents_report" boolean DEFAULT false NOT NULL;

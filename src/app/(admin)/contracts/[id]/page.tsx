@@ -327,7 +327,9 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
                 <>
                   <Pair
                     k="Down payment"
-                    v={`${peso(c.downPayment)}${c.downPaymentMonths > 1 ? ` over ${c.downPaymentMonths} months` : ""}`}
+                    v={`${peso(c.downPayment)}${c.downPaymentMonths > 1 ? ` over ${c.downPaymentMonths} months` : ""}${
+                  c.downPaymentInterestRate ? `, ${c.downPaymentInterestRate}% a month interest` : ""
+                }`}
                   />
                   {c.reservationFee ? (
                     <Pair k="" v={c.reservationInDownPayment ? "Includes the reservation fee" : "On top of the reservation fee"} />

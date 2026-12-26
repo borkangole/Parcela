@@ -19,6 +19,10 @@ export type ProjectSettings = {
   notes: string | null;
   /** Who signs receipts as the owner. */
   ownerName: string | null;
+  /** Agents see it and can sell in it. */
+  openToAgents: boolean;
+  /** Agents may report reservations they collected. */
+  agentsReport: boolean;
   grossArea: number;
   saleableLots: number;
   defaults: ContractDefaults;
@@ -40,6 +44,8 @@ export async function getProjectSettings(projectId: string | undefined): Promise
     location: p.location,
     notes: p.notes,
     ownerName: p.ownerName,
+    openToAgents: p.openToAgents,
+    agentsReport: p.agentsReport,
     grossArea: Number(p.grossArea),
     saleableLots: n,
     defaults: withDefaults(p.contractDefaults, p.slug),

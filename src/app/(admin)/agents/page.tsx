@@ -40,7 +40,12 @@ async function Agents() {
               active.filter((a) => a.role === "LEAD").length
             } of them leads · ${withLogin} can sign in`}
       </PageTitle>
-      <AgentsWorkspace agents={agents} events={events} projects={projects.map((p) => ({ id: p.id, name: p.name }))} />
+      <AgentsWorkspace
+        agents={agents}
+        events={events}
+        // A subdivision not open to agents yet says so, here and on the "Works in" boxes.
+        projects={projects.map((p) => ({ id: p.id, name: p.openToAgents ? p.name : `${p.name} (office only for now)` }))}
+      />
     </div>
   );
 }

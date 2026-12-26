@@ -10,6 +10,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  customType,
   date,
   index,
   integer,
@@ -59,6 +60,11 @@ export const projects = pgTable("projects", {
   // The standard terms a new contract starts from, set on the Settings page.
   // Empty until someone saves them; until then the app uses DEFAULT_TERMS (src/data/terms.ts).
   contractDefaults: jsonb("contract_defaults").$type<Partial<ContractDefaults>>(),
+  // Agents see this subdivision and can sell in it. Off while it's being set up: only the
+  // office sees it then (Costa Preciosa, until AAAC opens it after Consolacion).
+  openToAgents: boolean("open_to_agents").notNull().default(true),
+  // Agents may report reservations they collected. Off (AAAC, Dec 2026): agents bring leads, the office reserves.
+  agentsReport: boolean("agents_report").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -237,6 +243,9 @@ export const contracts = pgTable(
     // toward the price.)
     reservationInDownPayment: boolean("reservation_in_down_payment").notNull().default(true),
     downPaymentMonths: integer("down_payment_months").notNull().default(1), // DP spread over this many months
+    // % per month on the down payment still owed, in equal monthly payments (Consolacion: 1% when
+    // spread over more than 12 months). 0 = none.
+    downPaymentInterestRate: percent("down_payment_interest_rate").notNull().default("0"),
     // Empty on contracts made before AAAC chose between Pag-IBIG, bank and in-house: paid in-house.
     balanceThrough: balanceThrough("balance_through"),
     termMonths: integer("term_months").notNull().default(0), // 0 = balance paid in one go
@@ -436,6 +445,30 @@ export const reservationReports = pgTable(
     // One report waiting per lot.
     uniqueIndex("reservation_reports_one_pending_per_lot").on(t.lotId).where(sql`status = 'PENDING'`),
   ],
+);
+
+// A file's bytes, kept in the database so backups and restores carry them along.
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+// Proof of a payment: a photo of the deposit slip, a GCash screenshot, a PDF. An agent attaches
+// one to a reservation they report; the office to a payment it records. A report's proof moves
+// onto the reservation fee payment when the office makes the contract.
+export const paymentProofs = pgTable(
+  "payment_proofs",
+  {
+    id: id(),
+    reportId: text("report_id").references(() => reservationReports.id),
+    paymentId: text("payment_id").references(() => payments.id),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(), // image/jpeg, image/png, image/webp, application/pdf
+    size: integer("size").notNull(), // bytes
+    data: bytea("data").notNull(),
+    uploadedById: text("uploaded_by_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("payment_proofs_report_idx").on(t.reportId), index("payment_proofs_payment_idx").on(t.paymentId)],
 );
 
 // What the commission percentage is applied to.

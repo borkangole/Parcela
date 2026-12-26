@@ -1,5 +1,5 @@
 // The site map of the agent's subdivisions, large and first, then the available lots grouped by
-// block. Tapping a lot shows it; an available one can get an inquiry or a reported reservation.
+// block. Tapping a lot shows it; an available one can get an inquiry (or a reported reservation, where allowed).
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -22,7 +22,9 @@ export default function AgentLots() {
 async function AvailableLots() {
   await connection();
   await requirePermission({ lot: ["view"] });
-  const data = await getLotsPage(await getShownProjects());
+  const shown = await getShownProjects();
+  const data = await getLotsPage(shown);
+  const reportSites = new Set(shown.filter((p) => p.agentsReport).map((p) => p.slug));
   const sites = data?.sites ?? [];
   const available = (data?.lots ?? []).filter((l) => l.status === "AVAILABLE");
 
@@ -34,6 +36,7 @@ async function AvailableLots() {
     totalPrice: l.totalPrice,
     site: l.site,
     siteName: l.siteName,
+    canReport: reportSites.has(l.site),
   }));
   const count = (s: string) => lots.filter((l) => l.status === s).length;
 
@@ -49,7 +52,9 @@ async function AvailableLots() {
         <p className="mt-1 text-[0.875rem] text-grey">
           {count("RESERVED")} reserved · {count("SOLD")} sold · updated live
         </p>
-        <p className="mt-1 text-[0.875rem] text-ink">Tap a lot to log an inquiry or report a reservation.</p>
+        <p className="mt-1 text-[0.875rem] text-ink">
+          {reportSites.size ? "Tap a lot to log an inquiry or report a reservation." : "Tap a lot to log an inquiry for it."}
+        </p>
       </div>
 
       {sites.length ? (

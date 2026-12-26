@@ -14,6 +14,7 @@ import { formatDateTime, formatPesoExact } from "@/lib/format";
 import { PAYMENT_METHOD_LABEL } from "@/lib/payments";
 import type { PaymentRow } from "@/lib/queries/contracts";
 import { cn } from "@/lib/utils";
+import { ProofLink } from "@/components/payments/proof-picker";
 
 const peso = (c: number) => formatPesoExact(c / 100);
 
@@ -108,6 +109,12 @@ export function PaymentsTable({
               <p className="mt-0.5 text-[0.75rem] text-grey">
                 {PAYMENT_METHOD_LABEL[p.method]}
                 {p.referenceNo ? <span className="font-mono"> · {p.referenceNo}</span> : null}
+                {p.proofId ? (
+                  <>
+                    {" · "}
+                    <ProofLink proofId={p.proofId} className="text-[0.75rem]" />
+                  </>
+                ) : null}
               </p>
               <div className="mt-3 flex items-start justify-between gap-4 text-[0.8125rem]">
                 <Status payment={p} />
@@ -157,6 +164,7 @@ export function PaymentsTable({
                 <td className="px-3 py-3">
                   <p className={p.status === "VOID" ? "" : "text-ink"}>{PAYMENT_METHOD_LABEL[p.method]}</p>
                   {p.referenceNo ? <p className="mt-0.5 font-mono text-[0.75rem] text-grey">{p.referenceNo}</p> : null}
+                  {p.proofId ? <ProofLink proofId={p.proofId} className="mt-0.5 text-[0.75rem]" /> : null}
                 </td>
                 <td className="px-3 py-3">
                   <Status payment={p} />

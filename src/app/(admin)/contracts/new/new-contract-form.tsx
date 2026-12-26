@@ -23,6 +23,7 @@ import {
   BALANCE_THROUGH_LABEL,
   type BalanceThrough,
   DOWN_PAYMENT_MONTH_CHOICES,
+  IN_HOUSE_MONTH_CHOICES,
   MAX_RESERVATION_DAYS,
   monthsLabel,
   RESERVATION_DAY_CHOICES,
@@ -123,6 +124,9 @@ export function NewContractForm({
   const [dpValue, setDpValue] = useState(String(defaults.downPaymentPercent));
   const [rfInDp, setRfInDp] = useState(defaults.reservationInDownPayment);
   const [dpMonths, setDpMonths] = useState(String(defaults.downPaymentMonths));
+  // Down payment interest: the subdivision's rule (Consolacion: 1% a month over more than 12
+  // months) until someone types a rate.
+  const [dpRateHand, setDpRateHand] = useState<string | null>(null);
   const [dpFirst, setDpFirst] = useState<string | null>(null);
   // The balance after the down payment: a Pag-IBIG or bank loan pays it in one go; in-house,
   // the buyer pays AAAC, monthly or in one payment.
@@ -155,6 +159,7 @@ export function NewContractForm({
       setDpValue(String(d.downPaymentPercent));
       setRfInDp(d.reservationInDownPayment);
       setDpMonths(String(d.downPaymentMonths));
+      setDpRateHand(null);
       setThrough(d.balanceThrough);
       setPlan(d.termMonths > 0 ? "monthly" : "full");
       setTermMonths(String(d.termMonths || 36));
@@ -171,6 +176,7 @@ export function NewContractForm({
 
   // Dates follow the reservation day until someone sets them by hand.
   const months = Math.max(1, Math.floor(Number(dpMonths) || 1));
+  const dpRate = dpRateHand ?? String(months > defaults.dpInterestFreeMonths ? defaults.dpInterestRate : 0);
   const holds = holdsUntil ?? addDays(reservedOn, defaults.reservationDays);
   // The down payment falls due when the hold ends, unless set by hand.
   const dpFirstDue = dpFirst ?? holds;
@@ -216,6 +222,7 @@ export function NewContractForm({
             reservationInDownPayment: rfInDp,
             downPayment: dpC,
             downPaymentMonths: months,
+            downPaymentInterestRate: Number(dpRate) || 0,
             termMonths: term,
             interestRate: Number(interest) || 0,
             reservedOn,
@@ -254,6 +261,7 @@ export function NewContractForm({
         reservationInDownPayment: terms.reservationInDownPayment,
         downPayment: (terms.downPayment / 100).toFixed(2),
         downPaymentMonths: terms.downPaymentMonths,
+        downPaymentInterestRate: cash ? "0" : dpRate,
         termMonths: terms.termMonths,
         balanceThrough: cash ? null : through,
         interestRate: String(cash || !inHouse ? 0 : terms.interestRate),
@@ -539,7 +547,7 @@ export function NewContractForm({
                     months === 1
                       ? "In one payment"
                       : schedule
-                        ? `${months} × ${peso(schedule.lines.find((l) => l.kind === "DOWN_PAYMENT")?.amount ?? 0)} a month`
+                        ? `${months} × ${peso(schedule.dpMonthly)} a month`
                         : `${months} monthly payments`
                   }
                 >
@@ -553,6 +561,19 @@ export function NewContractForm({
                 </Field>
                 <Field label="First due" htmlFor="c-dpf" note="Paid, the sale goes ahead: the lot is Sold.">
                   <Input id="c-dpf" type="date" value={dpFirstDue} onChange={(e) => setDpFirst(e.target.value)} className="h-9" />
+                </Field>
+                <Field
+                  label="Interest"
+                  htmlFor="c-dpi"
+                  note={
+                    schedule?.dpInterest
+                      ? `${peso(schedule.dpInterest)} in all, on what's still owed`
+                      : defaults.dpInterestRate > 0
+                        ? `None up to ${defaults.dpInterestFreeMonths} months, then ${trim(defaults.dpInterestRate)}% a month`
+                        : "None"
+                  }
+                >
+                  <Suffix id="c-dpi" value={dpRate} onChange={setDpRateHand} suffix="% a month" />
                 </Field>
               </div>
               <label className="flex cursor-pointer items-start gap-3">
@@ -595,6 +616,12 @@ export function NewContractForm({
                   <>
                     <Field label="Over" htmlFor="c-term">
                       <Suffix id="c-term" value={termMonths} onChange={setTermMonths} suffix="months" />
+                      <Picks
+                        label="In-house over"
+                        options={IN_HOUSE_MONTH_CHOICES.map((n) => [n, monthsLabel(n)] as const)}
+                        value={IN_HOUSE_MONTH_CHOICES.find((n) => n === Number(termMonths)) ?? null}
+                        onPick={(n) => setTermMonths(String(n))}
+                      />
                     </Field>
                     <Field label="Interest" htmlFor="c-int" note="On the balance. 0 for none.">
                       <Suffix id="c-int" value={interest} onChange={setInterest} suffix="% a year" />

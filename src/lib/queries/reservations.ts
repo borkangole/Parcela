@@ -4,6 +4,7 @@ import "server-only";
 import { and, desc, eq, gte, inArray, or } from "drizzle-orm";
 import { db } from "@/db";
 import { agents, contracts, lots, projects, reservationReports } from "@/db/schema";
+import { proofsFor } from "@/lib/proofs";
 
 export type ReportStatus = "PENDING" | "CONFIRMED" | "REJECTED";
 
@@ -28,6 +29,8 @@ export type ReportRow = {
   rejectReason: string | null;
   contractId: string | null;
   contractNo: string | null;
+  /** The agent's photo or PDF of the payment, if they attached one. */
+  proofId: string | null;
 };
 
 const cents = (s: string) => Math.round(Number(s) * 100);
@@ -48,6 +51,7 @@ async function select(where: ReturnType<typeof and>) {
     .leftJoin(contracts, eq(contracts.id, reservationReports.contractId))
     .where(where)
     .orderBy(desc(reservationReports.createdAt));
+  const proofs = await proofsFor("report", rows.map((x) => x.r.id));
   return rows.map(
     ({ r, agentName, lotCode, site, contractNo }): ReportRow => ({
       id: r.id,
@@ -70,6 +74,7 @@ async function select(where: ReturnType<typeof and>) {
       rejectReason: r.rejectReason,
       contractId: r.contractId,
       contractNo,
+      proofId: proofs.get(r.id) ?? null,
     }),
   );
 }

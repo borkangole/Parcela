@@ -16,6 +16,7 @@ import {
   inquiries,
   installments,
   lots,
+  paymentProofs,
   payments,
   projects,
   reservationReports,
@@ -92,6 +93,7 @@ const NewContract = z.object({
   reservationInDownPayment: z.boolean(),
   downPayment: pesos("down payment"),
   downPaymentMonths: z.coerce.number().int(),
+  downPaymentInterestRate: rate("down payment interest", 5).default(0),
   termMonths: z.coerce.number().int(),
   // How the balance is paid after the down payment. None for a cash buyer.
   balanceThrough: z.enum(BALANCE_THROUGH).nullable().default(null),
@@ -125,6 +127,7 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
     reservationInDownPayment: d.reservationInDownPayment,
     downPayment: d.downPayment,
     downPaymentMonths: d.downPaymentMonths,
+    downPaymentInterestRate: d.downPaymentInterestRate,
     termMonths: d.termMonths,
     interestRate: d.interestRate,
     reservedOn: d.reservedOn,
@@ -230,6 +233,7 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
           reservationInDownPayment: d.reservationInDownPayment,
           downPayment: pesoString(d.downPayment),
           downPaymentMonths: d.downPaymentMonths,
+          downPaymentInterestRate: d.downPaymentInterestRate.toFixed(2),
           termMonths: d.termMonths,
           balanceThrough: d.balanceThrough,
           interestRate: d.interestRate.toFixed(2),
@@ -318,6 +322,8 @@ export async function createContract(raw: unknown): Promise<ContractResult> {
             recordedById: report.reportedById,
           })
           .returning({ id: payments.id });
+        // The agent's proof of payment now proves the reservation fee payment too.
+        await tx.update(paymentProofs).set({ paymentId: p.id }).where(eq(paymentProofs.reportId, report.id));
         await tx.insert(auditLogs).values([
           {
             actorId: user.id,

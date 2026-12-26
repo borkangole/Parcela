@@ -17,6 +17,10 @@ export type ProjectRef = {
   location: string | null;
   placement: Placement;
   plan: ProjectPlan;
+  /** Agents see it and can sell in it. Off: the office only. */
+  openToAgents: boolean;
+  /** Agents may report reservations here. Off: they add inquiries, the office reserves. */
+  agentsReport: boolean;
 };
 
 /** Every project that has a plan, oldest first. */
@@ -36,6 +40,8 @@ export const getProjects = cache(async (): Promise<ProjectRef[]> => {
             ? { lat: Number(r.mapLat), lng: Number(r.mapLng), rotation: Number(r.mapRotation) }
             : plan.placement,
         plan,
+        openToAgents: r.openToAgents,
+        agentsReport: r.agentsReport,
       },
     ];
   });
@@ -60,7 +66,7 @@ export const getMyEmails = cache(async (): Promise<boolean> => {
 
 /**
  * The subdivisions this person may see at all. Admins: every one. An agent: the ones an admin
- * assigned them to on the Agents page (none, until they're assigned).
+ * assigned them to on the Agents page (none, until they're assigned), if they're open to agents.
  */
 export const getAllowedProjects = cache(async (): Promise<ProjectRef[]> => {
   const [me, list] = await Promise.all([requireUser(), getProjects()]);
@@ -70,7 +76,7 @@ export const getAllowedProjects = cache(async (): Promise<ProjectRef[]> => {
     .from(agentProjects)
     .innerJoin(agents, eq(agents.id, agentProjects.agentId))
     .where(eq(agents.userId, me.id));
-  return list.filter((p) => rows.some((r) => r.projectId === p.id));
+  return list.filter((p) => p.openToAgents && rows.some((r) => r.projectId === p.id));
 });
 
 /**

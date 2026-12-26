@@ -19,7 +19,8 @@ import { isOpen, normalizePhone } from "@/lib/inquiries";
 import { toCentavos } from "@/lib/money";
 import { emailReportDecision } from "@/lib/notify";
 import { PAYMENT_METHODS } from "@/lib/payments";
-import { agentWorksIn, getAgentForUser } from "@/lib/queries/inquiries";
+import { agentWorksIn, getAgentForUser, lotAgentsReport, lotOpenToAgents } from "@/lib/queries/inquiries";
+import { attachProof } from "@/lib/proofs";
 import { requirePermission } from "@/lib/session";
 
 export type ReportResult = { ok: true; message: string; id: string } | { ok: false; error: string };
@@ -59,6 +60,8 @@ const Report = z.object({
     .trim()
     .max(500)
     .transform((s) => s || null),
+  // A photo or PDF of the payment, uploaded first (POST /api/proofs).
+  proofId: z.string().max(40).optional(),
 });
 
 /** An agent reports a reservation they collected. Holds the lot right away. */
@@ -76,7 +79,12 @@ export async function reportReservation(raw: unknown): Promise<ReportResult> {
 
   const [lot] = await db.select().from(lots).where(eq(lots.id, d.lotId));
   if (!lot || lot.type !== "SALEABLE") return { ok: false, error: "That lot can't be sold. Reload and pick again." };
-  if (!(await agentWorksIn(me.id, lot.id))) return { ok: false, error: "You don't sell in that subdivision. Pick another lot." };
+  if (!(await agentWorksIn(me.id, lot.id)) || !(await lotOpenToAgents(lot.id))) {
+    return { ok: false, error: "You don't sell in that subdivision. Pick another lot." };
+  }
+  if (!(await lotAgentsReport(lot.id))) {
+    return { ok: false, error: "The office reserves lots here. Add an inquiry and tell the office when the buyer pays." };
+  }
 
   if (d.inquiryId) {
     const [inq] = await db.select().from(inquiries).where(eq(inquiries.id, d.inquiryId));
@@ -120,13 +128,21 @@ export async function reportReservation(raw: unknown): Promise<ReportResult> {
           countsOn,
         })
         .returning({ id: reservationReports.id });
+      const proof = await attachProof(tx, d.proofId, user.id, { reportId: r.id });
       await tx.insert(auditLogs).values([
         {
           actorId: user.id,
           action: "reservation.reported",
           entity: "reservation_report",
           entityId: r.id,
-          after: { lot: lot.code, buyer: d.buyerName, receiptNo: d.receiptNo, amount: pesoString(Number(amount)), countsOn },
+          after: {
+            lot: lot.code,
+            buyer: d.buyerName,
+            receiptNo: d.receiptNo,
+            amount: pesoString(Number(amount)),
+            countsOn,
+            ...(proof ? { proof: true } : {}),
+          },
         },
         {
           actorId: user.id,

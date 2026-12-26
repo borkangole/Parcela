@@ -27,7 +27,9 @@ import type { ContractDefaults } from "../lib/contract-defaults";
 // - A late payment pays a penalty: 1.5% was suggested (we take it per month on the late amount).
 export const MAX_RESERVATION_DAYS = 30;
 export const RESERVATION_DAY_CHOICES = [10, 15, 25, 30] as const;
-export const DOWN_PAYMENT_MONTH_CHOICES = [6, 12, 18, 24] as const;
+export const DOWN_PAYMENT_MONTH_CHOICES = [12, 16, 18, 24] as const; // AAAC's price list (Consolacion)
+// Months for an in-house balance, from the same price list.
+export const IN_HOUSE_MONTH_CHOICES = [36, 48, 60, 72] as const;
 
 /** "6 months", "1 year", "18 months", "2 years". */
 export const monthsLabel = (n: number) => (n % 12 === 0 ? (n === 12 ? "1 year" : `${n / 12} years`) : `${n} months`);
@@ -56,7 +58,11 @@ export const DEFAULT_TERMS = {
   reservationDays: 30, // how long a reservation holds the lot; the down payment is due then
   downPaymentPercent: 30, // of the price
   reservationInDownPayment: true, // a reservation fee, if any, counts toward the down payment
-  downPaymentMonths: 24, // monthly payments; the buyer may take 6, 12 or 18. 1 = in one payment
+  downPaymentMonths: 24, // monthly payments; the buyer may take 12, 16 or 18. 1 = in one payment
+  // Interest on the down payment, % per month on what's left, for a down payment spread over more
+  // than dpInterestFreeMonths months (equal monthly payments, like a loan). 0 = none.
+  dpInterestRate: 0,
+  dpInterestFreeMonths: 12,
   balanceThrough: "PAG_IBIG" as BalanceThrough, // how the balance is paid, after the down payment
   termMonths: 24, // in-house only: monthly payments for the balance; 0 = balance in one payment
   cashDiscountPercent: 5, // off the price, for a buyer who pays it all at once
@@ -79,8 +85,24 @@ export const PROJECT_TERMS: Record<string, Partial<ContractDefaults>> = {
   // Consolacion: the seller pays capital gains tax and documentary stamp tax (and the
   // subdivision and notarial charges); the buyer pays transfer tax and registration.
   // Most of these contracts run 12 months.
+  // Consolacion: AAAC's price list and financing model (Consolacion Subdivision 95 Lot Price List
+  // v2, Dec 2026), followed exactly: a ₱15,000 reservation that holds 30 days (the time to hand in
+  // the documents); 30% down, over 12 months with no interest or over 16, 18 or 24 months at 1% a
+  // month (equal payments on the down payment less the reservation); the 70% balance after the
+  // full down payment, by bank, Pag-IBIG or in-house at 14% a year over 3 to 6 years; 1.5% a month
+  // on late payments.
+  // The seller pays capital gains tax and documentary stamp tax (and the subdivision and notarial
+  // charges); the buyer pays transfer tax and registration.
   consolacion: {
-    termMonths: 12,
+    reservationFee: 15000,
+    reservationDays: 30,
+    downPaymentPercent: 30,
+    downPaymentMonths: 24,
+    dpInterestRate: 1,
+    dpInterestFreeMonths: 12,
+    termMonths: 36,
+    interestRate: 14,
+    penaltyRate: 1.5,
     cgtPaidBy: "SELLER",
     dstPaidBy: "SELLER",
   },

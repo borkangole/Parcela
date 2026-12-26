@@ -14,7 +14,14 @@ export type MapShape = {
 /** Where the plan sits on the satellite map: its centre, and its turn from north (degrees, clockwise). */
 export type Placement = { lat: number; lng: number; rotation: number };
 
-export type PlanLot = { code: string; area: number; /** Kept off sale, with the reason. */ onHold?: string };
+export type PlanLot = {
+  code: string;
+  area: number;
+  /** Kept off sale, with the reason. */
+  onHold?: string;
+  /** A corner lot, priced at the corner rate. */
+  corner?: true;
+};
 export type PlanBlock = { name: string; area: string; lots: PlanLot[] };
 export type OtherArea = {
   code: string;
@@ -37,4 +44,6 @@ export type ProjectPlan = {
   blocks: PlanBlock[];
   others: OtherArea[];
   map: { size: { width: number; height: number }; lots: MapShape[]; others: MapShape[] };
+  /** List prices per sq.m., when AAAC has set them: a lot's price is its area × its rate. */
+  pricePerSqm?: { regular: number; corner: number };
 };

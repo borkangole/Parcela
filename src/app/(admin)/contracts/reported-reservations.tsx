@@ -12,6 +12,7 @@ import { formatDay } from "@/lib/dates";
 import { formatPesoExact } from "@/lib/format";
 import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/lib/payments";
 import type { ReportRow } from "@/lib/queries/reservations";
+import { ProofLink } from "@/components/payments/proof-picker";
 
 const reportedAt = (iso: string) =>
   new Date(iso).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -63,6 +64,11 @@ function Row({ r }: { r: ReportRow }) {
             {late ? `, after the cut-off: counts for ${formatDay(r.countsOn)}` : ""}
           </p>
           {r.notes ? <p className="mt-1 text-[0.8125rem] text-ink">“{r.notes}”</p> : null}
+          {r.proofId ? (
+            <ProofLink proofId={r.proofId} className="mt-1" />
+          ) : (
+            <p className="mt-1 text-[0.8125rem] text-grey">No proof of payment attached.</p>
+          )}
         </div>
         <div className="flex shrink-0 gap-2">
           <Button nativeButton={false} render={<Link href={`/contracts/new?report=${r.id}`} />}>

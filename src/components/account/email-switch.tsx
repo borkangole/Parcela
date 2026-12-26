@@ -1,11 +1,26 @@
 "use client";
 
-// Turns Parcela's emails to you on or off. Used on the Account tab (agents) and Settings (admins).
+// An on/off switch that saves at once. EmailSwitch turns Parcela's emails to you on or off (on
+// the Account tab for agents, Settings for admins); Settings also uses it for other switches.
 import { useState, useTransition } from "react";
 import { type SettingsResult, setMyEmails } from "@/actions/settings";
 import { cn } from "@/lib/utils";
 
-export function EmailSwitch({ on: saved, what }: { on: boolean; what: string }) {
+export function EmailSwitch({ on, what }: { on: boolean; what: string }) {
+  return <SaveSwitch on={on} what={what} label="Email me" save={setMyEmails} />;
+}
+
+export function SaveSwitch({
+  on: saved,
+  what,
+  label,
+  save,
+}: {
+  on: boolean;
+  what: string;
+  label: string;
+  save: (next: boolean) => Promise<SettingsResult>;
+}) {
   const [on, setOn] = useState(saved);
   const [pending, start] = useTransition();
   const [result, setResult] = useState<SettingsResult | null>(null);
@@ -17,14 +32,14 @@ export function EmailSwitch({ on: saved, what }: { on: boolean; what: string }) 
           type="button"
           role="switch"
           aria-checked={on}
-          aria-label="Email me"
+          aria-label={label}
           disabled={pending}
           onClick={() => {
             const next = !on;
             setOn(next);
             setResult(null);
             start(async () => {
-              const r = await setMyEmails(next);
+              const r = await save(next);
               setResult(r);
               if (!r.ok) setOn(!next);
             });

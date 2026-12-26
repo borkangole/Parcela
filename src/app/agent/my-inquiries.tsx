@@ -3,6 +3,7 @@
 // An agent's inquiries, on their phone: today's follow-ups first, then the rest.
 // One big button to log a new one. Tap a client to call, text, or update them.
 import { Phone, Plus } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { FollowUp, InquirySheet, InquiryStatusBadge } from "@/components/inquiries/inquiry-sheet";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,20 @@ export function MyInquiries({
 }) {
   const [open, setOpen] = useState<string | null>(startLotId ? "new" : (startOpenId ?? null));
   const [lotForNew, setLotForNew] = useState(startLotId);
+  // The app keeps this tab as it was when the agent comes back to it (from the Lots tab's
+  // "Add an inquiry", or the calendar), so a new ?lot= or ?open= in the address opens the form
+  // here too, not only on a fresh page load.
+  // Closing the form takes them out of the address, so it doesn't open again by itself.
+  const params = useSearchParams();
+  const asked = `${params.get("lot") ?? ""}|${params.get("open") ?? ""}|${startLotId ?? ""}|${startOpenId ?? ""}`;
+  const [seen, setSeen] = useState(asked);
+  if (seen !== asked) {
+    setSeen(asked);
+    if (params.get("lot") && startLotId) {
+      setLotForNew(startLotId);
+      setOpen("new");
+    } else if (params.get("open") && startOpenId) setOpen(startOpenId);
+  }
 
   const byFollowUp = (a: InquiryRow, b: InquiryRow) => (a.followUpOn ?? "9999").localeCompare(b.followUpOn ?? "9999");
   const openOnes = inquiries.filter((r) => isOpen(r.status));
@@ -103,6 +118,8 @@ export function MyInquiries({
         lots={lots}
         today={today}
         defaultLotId={lotForNew}
+        // No report form: agents bring leads here, and the office reserves.
+        canReport={Boolean(report)}
         onClose={close}
         onCreated={(id) => setOpen(id)}
       />

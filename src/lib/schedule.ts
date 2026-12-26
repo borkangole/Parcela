@@ -16,6 +16,8 @@ export type Terms = {
   downPaymentMonths: number; // ≥ 1
   termMonths: number; // 0 = balance in one payment
   interestRate: number; // % per year on the balance
+  /** % per month on the down payment still owed (equal monthly payments). 0 or absent = none. */
+  downPaymentInterestRate?: number;
   reservedOn: string; // YYYY-MM-DD
   downPaymentFirstDue: string; // YYYY-MM-DD
   balanceFirstDue: string; // YYYY-MM-DD
@@ -32,7 +34,9 @@ const BALANCE_LINE: Record<"PAG_IBIG" | "BANK" | "IN_HOUSE", string> = {
 export type Schedule = {
   lines: ScheduleLine[];
   financed: number; // the balance after the down payment
-  interest: number; // total interest over the term
+  interest: number; // total interest: on the down payment and on the balance
+  dpInterest: number; // the part of it on the down payment
+  dpMonthly: number; // the usual monthly down payment (0 if in one payment)
   total: number; // everything the buyer pays
   monthly: number; // the usual monthly payment (0 if none)
 };
@@ -64,6 +68,8 @@ export function checkTerms(t: Terms): string | null {
   if (t.downPaymentMonths < 1 || t.downPaymentMonths > 36) return "Spread the down payment over 1 to 36 months.";
   if (t.termMonths < 0 || t.termMonths > 240) return "The term can be up to 240 months (20 years).";
   if (t.interestRate < 0 || t.interestRate > 36) return "Interest can be 0 to 36% a year.";
+  const dpRate = t.downPaymentInterestRate ?? 0;
+  if (!Number.isFinite(dpRate) || dpRate < 0 || dpRate > 5) return "Down payment interest can be 0 to 5% a month.";
   if (t.balanceThrough && t.balanceThrough !== "IN_HOUSE" && t.termMonths !== 0) {
     return "A Pag-IBIG or bank loan pays the balance in one go. Monthly payments are for in-house.";
   }
@@ -80,16 +86,31 @@ export function buildSchedule(t: Terms): Schedule {
   }
 
   const dpDue = t.reservationInDownPayment ? t.downPayment - t.reservationFee : t.downPayment;
+  let dpInterest = 0;
+  let dpMonthly = 0;
   if (dpDue > 0) {
-    const parts = split(dpDue, t.downPaymentMonths);
-    parts.forEach((amount, i) =>
-      lines.push({
-        kind: "DOWN_PAYMENT",
-        label: parts.length === 1 ? "Down payment" : `Down payment ${i + 1} of ${parts.length}`,
-        dueOn: addMonths(t.downPaymentFirstDue, i),
-        amount,
-      }),
-    );
+    const n = t.downPaymentMonths;
+    const r = (t.downPaymentInterestRate ?? 0) / 100;
+    const label = (k: number) => (n === 1 ? "Down payment" : `Down payment ${k + 1} of ${n}`);
+    if (r > 0 && n > 1) {
+      // Equal monthly payments with interest on what's still owed, like Excel's PMT; the last one
+      // clears what's left, so the centavos add up.
+      dpMonthly = Math.round((dpDue * r) / (1 - (1 + r) ** -n));
+      let owed = dpDue;
+      for (let k = 0; k < n; k++) {
+        const due = Math.round(owed * r);
+        const amount = k === n - 1 ? owed + due : dpMonthly;
+        owed -= amount - due;
+        dpInterest += due;
+        lines.push({ kind: "DOWN_PAYMENT", label: label(k), dueOn: addMonths(t.downPaymentFirstDue, k), amount });
+      }
+    } else {
+      const parts = split(dpDue, n);
+      dpMonthly = n > 1 ? parts[0] : 0;
+      parts.forEach((amount, k) =>
+        lines.push({ kind: "DOWN_PAYMENT", label: label(k), dueOn: addMonths(t.downPaymentFirstDue, k), amount }),
+      );
+    }
   }
 
   const financed = t.price - t.reservationFee - dpDue;
@@ -126,7 +147,7 @@ export function buildSchedule(t: Terms): Schedule {
   lines.sort((a, b) => a.dueOn.localeCompare(b.dueOn) || order[a.kind] - order[b.kind]);
   const numbered = lines.map((l, idx) => ({ ...l, number: idx + 1 }));
   const total = numbered.reduce((s, l) => s + l.amount, 0);
-  return { lines: numbered, financed: Math.max(financed, 0), interest, total, monthly };
+  return { lines: numbered, financed: Math.max(financed, 0), interest: interest + dpInterest, dpInterest, dpMonthly, total, monthly };
 }
 
 /** Sensible due dates for a reservation made on `reservedOn`. */
