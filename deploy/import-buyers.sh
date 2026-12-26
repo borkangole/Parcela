@@ -4,6 +4,7 @@
 #
 #   /opt/parcela/import-buyers.sh existing-buyers.xlsx          check only: lists what it would save
 #   /opt/parcela/import-buyers.sh existing-buyers.xlsx --save   backs up, then saves it
+#   add --buyers-only for buyers whose lot isn't known yet: buyer records only, no lot or map change
 #
 # Copy the file up first: scp existing-buyers.xlsx root@SERVER_IP:/opt/parcela/
 FILE="${1:-}"

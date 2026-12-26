@@ -5,6 +5,8 @@
 //   npm run import:buyers -- existing-buyers.xlsx              check only, saves nothing
 //   npm run import:buyers -- existing-buyers.xlsx --save       save it
 //   npm run import:buyers -- buyers.csv payments.csv [--save]  the same, from CSV files
+//   … --buyers-only [--save]   only the people, as buyer records with their terms in the notes:
+//                              no contract, lot or payment (for buyers whose lot isn't known yet)
 //
 // Options: --site costa-preciosa (default consolacion), --by admin@email (who it's logged as;
 // default the first admin). The check runs the whole import and then undoes it, so what it
@@ -251,6 +253,109 @@ const pesoString = (c: number) => (c / 100).toFixed(2);
 
 class CheckOnly extends Error {}
 
+/**
+ * Buyers whose lot in the plan isn't known yet: a buyer record each, with what their contract
+ * says in its notes, so the office has them on the Buyers page. No lot, contract or payment is
+ * touched. The full import later finds these records by name and phone, and doesn't add them twice.
+ */
+async function buyersOnly(rows: Row[], save: boolean, actor: { id: string; email: string }, site: string) {
+  const problems: string[] = [];
+  const people = rows.map((r) => {
+    const fullName = cell(r, "buyer", "buyer full name", "name");
+    if (fullName.length < 2) problems.push(`Buyers row ${r._line}: add the buyer's full name.`);
+    const money = (v: string) => {
+      const c = v ? parseMoney(v) : null;
+      return c === null ? v : peso(c);
+    };
+    const months = cell(r, "in house months", "in-house months");
+    const rate = cell(r, "in house interest %", "in-house interest %");
+    const terms = [
+      ["Lot", cell(r, "lot") || "not set yet"],
+      ["Price", money(cell(r, "price", "total price", "tcp"))],
+      [
+        "Down payment",
+        money(cell(r, "down payment amount", "dp amount")) ||
+          (cell(r, "down payment %") && `${cell(r, "down payment %")}%`),
+      ],
+      [
+        "Balance",
+        [
+          cell(r, "balance through", "balance"),
+          months && `over ${months} months`,
+          rate && (Number(rate) ? `${rate}% a year` : "no interest"),
+        ]
+          .filter(Boolean)
+          .join(", "),
+      ],
+      ["Reserved on", cell(r, "reserved on", "reservation date")],
+      ["Co-buyer", cell(r, "co buyer", "co-buyer")],
+    ]
+      .filter(([, v]) => v)
+      .map(([k, v]) => `${k}: ${v}`)
+      .join(" · ");
+    const extra = cell(r, "notes");
+    return {
+      fullName,
+      phone: cell(r, "phone"),
+      email: cell(r, "email").toLowerCase(),
+      address: cell(r, "address"),
+      notes: `${site}, from the records before Parcela. ${terms}${extra ? `\n${extra}` : ""}`,
+    };
+  });
+  if (problems.length) {
+    console.log(`Nothing saved. Fix these first (${problems.length}):\n  ${problems.join("\n  ")}`);
+    process.exit(1);
+  }
+  const report: string[] = [];
+  try {
+    await db.transaction(async (tx) => {
+      for (const b of people) {
+        const [same] = await tx
+          .select({ id: buyers.id })
+          .from(buyers)
+          .where(
+            and(
+              sql`lower(${buyers.fullName}) = ${b.fullName.toLowerCase()}`,
+              b.phone ? eq(buyers.phone, b.phone) : isNull(buyers.phone),
+            ),
+          );
+        if (same) {
+          report.push(`${b.fullName} · already in Parcela, left as it is`);
+          continue;
+        }
+        const [row] = await tx
+          .insert(buyers)
+          .values({
+            fullName: b.fullName,
+            phone: b.phone || null,
+            email: b.email || null,
+            address: b.address || null,
+            notes: b.notes,
+          })
+          .returning({ id: buyers.id });
+        await tx.insert(auditLogs).values({
+          actorId: actor.id,
+          action: "buyer.created",
+          entity: "buyer",
+          entityId: row.id,
+          after: { imported: true },
+        });
+        report.push(`${b.fullName} · new buyer · ${b.notes.split(". ").slice(1).join(". ")}`);
+      }
+      if (!save) throw new CheckOnly();
+    });
+  } catch (err) {
+    if (!(err instanceof CheckOnly)) throw err;
+  }
+  console.log(report.join("\n"));
+  console.log(
+    save
+      ? `\nSaved, logged as ${actor.email}. No lot or map was changed.`
+      : "\nNothing saved yet: run again with --save.",
+  );
+  process.exit(0);
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const opt = (name: string) => {
@@ -294,6 +399,8 @@ async function main() {
     .limit(1);
   if (!actor)
     throw new Error(byEmail ? `No user ${byEmail}.` : "No admin yet. Run first-run.sh (or create-admin) first.");
+
+  if (args.includes("--buyers-only")) return buyersOnly(contractRows, save, actor, project.name);
 
   const siteLots = await db.select().from(lots).where(eq(lots.projectId, project.id));
   const siteAgents = await db
@@ -341,7 +448,13 @@ async function main() {
   for (const r of contractRows) {
     const lot = findLot(cell(r, "lot"));
     if (!lot) {
-      bad("Buyers", r, `no lot "${cell(r, "lot")}" in ${project.name}.`);
+      bad(
+        "Buyers",
+        r,
+        cell(r, "lot")
+          ? `no lot "${cell(r, "lot")}" in ${project.name}.`
+          : "add the lot. Until it's known, load the buyer alone with --buyers-only.",
+      );
       continue;
     }
     if (lot.type !== "SALEABLE") bad("Buyers", r, `lot ${lot.code} isn't for sale.`);

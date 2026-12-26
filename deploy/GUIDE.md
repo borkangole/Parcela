@@ -105,6 +105,10 @@ That only checks: it lists each contract it would make, or every problem with it
 Fix the sheet and run it again until it's clean, then add `--save` (it backs up first). Try it
 on your laptop before that: `npm run import:buyers -- existing-buyers.xlsx`.
 
+Buyers whose lot isn't known yet: add `--buyers-only`. They become buyer records (their terms in the
+notes) and no lot changes. Once their lots are filled in, the normal import makes their contracts
+and reuses those records.
+
 ## Day to day
 
 | To do | Command (after `ssh -t root@SERVER_IP`) |

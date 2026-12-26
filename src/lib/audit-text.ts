@@ -194,6 +194,7 @@ export function describeUserEvent(e: AuditEntry): string {
 const BUYER_FIELD: Record<string, string> = { fullName: "Name", phone: "Phone", email: "Email", address: "Address", notes: "Notes" };
 
 export function describeBuyerEvent(e: AuditEntry): string {
+  if (e.action === "buyer.created") return "Added from the records before Parcela";
   if (e.action !== "buyer.updated") return e.action;
   const after = e.after ?? {};
   return Object.keys(after)
