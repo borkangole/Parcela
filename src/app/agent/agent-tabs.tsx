@@ -29,11 +29,11 @@ export function AgentTabs() {
                 href={t.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-16 flex-col items-center justify-center gap-1 text-[0.75rem] font-medium transition-colors",
-                  active ? "text-ink" : "text-grey hover:text-ink",
+                  "flex h-16 flex-col items-center justify-center gap-1 text-[0.8125rem] font-medium transition-colors",
+                  active ? "font-semibold text-ink" : "text-grey hover:text-ink",
                 )}
               >
-                <t.icon className={cn("size-5", active && "text-cherry")} strokeWidth={active ? 2.2 : 1.8} />
+                <t.icon className={cn("size-6", active && "text-cherry")} strokeWidth={active ? 2.2 : 1.8} />
                 {t.label}
               </Link>
             </li>

@@ -256,6 +256,7 @@ export function SiteMap({
                   y={s.label[1]}
                   textAnchor="middle"
                   dominantBaseline="central"
+                  data-lot-label
                   className={cn("pointer-events-none font-mono text-[2.5px] font-medium", LABEL[status])}
                 >
                   {shortLotCode(s.code)}
@@ -358,6 +359,7 @@ function MapButton({
       disabled={disabled}
       className={cn(
         "flex size-8 items-center justify-center text-ink transition-colors outline-none hover:bg-muted focus-visible:bg-muted disabled:text-silver disabled:hover:bg-transparent [&_svg]:size-4",
+        "easy:size-11 easy:[&_svg]:size-5",
         divider && "border-t border-border/80",
       )}
     >

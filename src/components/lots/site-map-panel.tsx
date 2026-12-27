@@ -98,7 +98,8 @@ function PanelShell({
     <section className="min-w-0 rounded-lg border border-border/80 bg-card p-4 sm:p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-4">
-          <h2 className="text-[0.875rem] font-semibold text-ink">Site map</h2>
+          {/* On the agents' bigger pages the page heading says it already, and the switch needs the room. */}
+          <h2 className="text-[0.875rem] font-semibold text-ink easy:sr-only">Site map</h2>
           <div
             role="group"
             aria-label="Map view"
@@ -146,6 +147,7 @@ function ViewButton({
       onClick={onClick}
       className={cn(
         "flex h-6 items-center gap-1.5 rounded-[5px] px-2 text-[0.75rem] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5",
+        "easy:h-10 easy:px-3.5 easy:text-[0.875rem] easy:[&_svg]:size-4",
         active ? "bg-card text-ink shadow-xs" : "text-grey hover:text-ink",
       )}
     >

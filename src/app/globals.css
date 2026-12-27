@@ -3,6 +3,8 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Only on the agents' easy-to-read pages (see "Easy to read" below). */
+@custom-variant easy (&:where(html:has(.easy-ui) *));
 
 @theme inline {
   --color-background: var(--background);
@@ -372,6 +374,42 @@ html[data-intro="leaving"] [data-intro-target] {
 html[data-intro="play"] .login-enter,
 html[data-intro="play"] .site-lot {
   animation-play-state: paused;
+}
+
+/* ───────────── Easy to read: the agents' pages ─────────────
+   Many agents are older, so their phone pages (and the sign-in page on a phone) use bigger type,
+   bigger buttons and darker greys. Every size here is in rem, so one root size grows them all,
+   sheets and dialogs included. The office's pages keep the normal size. */
+html:has(.easy-ui) {
+  font-size: 125%; /* 20px; the office pages are 17.6px */
+  --grey: #4a4a4a;
+  --border: #c9c9c9;
+  --input: #9e9e9e;
+}
+@media (max-width: 1023px) {
+  html:has(.easy-login) {
+    font-size: 125%;
+    --grey: #4a4a4a;
+    --input: #9e9e9e;
+  }
+}
+/* The smallest labels grow a step, so nothing is under 15px. */
+html:has(.easy-ui) :is([class*="text-[0.6875rem]"], [class*="text-[0.75rem]"], [class*="text-xs"]) {
+  font-size: 0.8125rem;
+}
+/* Fingers, not a mouse: every field and text button at least 48px tall. */
+html:has(.easy-ui)
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]),
+    select,
+    [data-slot="select-trigger"],
+    [data-slot="button"]:is([data-size="default"], [data-size="sm"], [data-size="lg"])
+  ) {
+  min-height: 2.5rem;
+}
+/* Bigger lot numbers on the plan, so agents can read them without zooming. */
+html:has(.easy-ui) [data-lot-label] {
+  font-size: 3.4px;
 }
 
 /* ───────────── Admin ───────────── */

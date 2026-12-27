@@ -18,7 +18,8 @@ export const metadata: Metadata = { title: "Sign in | Parcela" };
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
-    <main className="grid min-h-dvh bg-white lg:grid-cols-[1.1fr_1fr]">
+    // easy-login: bigger type on a phone, where agents sign in (globals.css, "Easy to read").
+    <main className="easy-login grid min-h-dvh bg-white lg:grid-cols-[1.1fr_1fr]">
       <Suspense>
         <LeaveIfSignedIn />
       </Suspense>

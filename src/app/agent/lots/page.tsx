@@ -52,8 +52,13 @@ async function AvailableLots() {
         <p className="mt-1 text-[0.875rem] text-grey">
           {count("RESERVED")} reserved · {count("SOLD")} sold · updated live
         </p>
+        <p className="mt-3 text-[0.875rem] text-ink">
+          <span className="font-semibold">White lots are open to sell.</span> Grey ones are on hold, black ones are
+          reserved, red ones are sold.
+        </p>
         <p className="mt-1 text-[0.875rem] text-ink">
-          {reportSites.size ? "Tap a lot to log an inquiry or report a reservation." : "Tap a lot to log an inquiry for it."}
+          {reportSites.size ? "Tap a lot to log an inquiry or report a reservation." : "Tap a lot to log an inquiry for it."}{" "}
+          The open lots are also listed under the map.
         </p>
       </div>
 

@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { ChangePasswordForm } from "@/components/account/change-password-form";
 import { EmailSwitch } from "@/components/account/email-switch";
+import { SignOutButton } from "@/components/sign-out-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getMyEmails, getAllowedProjects } from "@/lib/project";
 import { requireUser } from "@/lib/session";
@@ -61,6 +62,17 @@ async function Account() {
       <p className="text-[0.8125rem] text-grey">
         Forgot your password? Ask an admin to set a new one for you on the Agents page.
       </p>
+
+      <section aria-labelledby="out-title" className="rounded-lg border border-border/80 bg-card p-4">
+        <h2 id="out-title" className="mb-1 text-[0.9375rem] font-semibold text-ink">
+          Sign out
+        </h2>
+        <p className="mb-4 text-[0.875rem] text-grey">
+          You stay signed in on this phone, so you don&apos;t need your password each time. Sign out only on a
+          phone that isn&apos;t yours.
+        </p>
+        <SignOutButton />
+      </section>
     </div>
   );
 }
