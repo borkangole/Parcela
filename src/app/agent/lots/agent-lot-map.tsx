@@ -146,14 +146,16 @@ export function AgentLotMap({ sites, lots }: { sites: MapSite[]; lots: AgentLot[
           overlayClassName="bg-black/10 supports-backdrop-filter:backdrop-blur-none"
           className="gap-0 rounded-t-2xl p-0"
         >
-          {lot ? <LotCard lot={lot} /> : null}
+          {lot ? <LotCard lot={lot} onLeave={() => setPicked(null)} /> : null}
         </SheetContent>
       </Sheet>
     </>
   );
 }
 
-function LotCard({ lot }: { lot: AgentLot }) {
+// onLeave closes the card as the agent goes to the form, so it isn't still open when they come back
+// to this tab (the app keeps the tab as it was).
+function LotCard({ lot, onLeave }: { lot: AgentLot; onLeave: () => void }) {
   const taken = lot.status === "AVAILABLE" ? null : TAKEN[lot.status];
   const free = !taken;
   const code = encodeURIComponent(lot.code);
@@ -185,7 +187,12 @@ function LotCard({ lot }: { lot: AgentLot }) {
 
       {free && !lot.canReport ? (
         <div className="space-y-2">
-          <Button size="lg" className="h-12 w-full text-[0.9375rem]" nativeButton={false} render={<Link href={`/agent?lot=${code}`} />}>
+          <Button
+            size="lg"
+            className="h-12 w-full text-[0.9375rem]"
+            nativeButton={false}
+            render={<Link href={`/agent?lot=${code}`} onClick={onLeave} />}
+          >
             <MessageSquarePlus />
             Add an inquiry
           </Button>
@@ -197,7 +204,7 @@ function LotCard({ lot }: { lot: AgentLot }) {
             size="lg"
             className="h-12 text-[0.9375rem]"
             nativeButton={false}
-            render={<Link href={`/agent?reserveLot=${code}`} />}
+            render={<Link href={`/agent?reserveLot=${code}`} onClick={onLeave} />}
           >
             <CalendarClock />
             Report a reservation
@@ -207,7 +214,7 @@ function LotCard({ lot }: { lot: AgentLot }) {
             size="lg"
             className="h-12 text-[0.9375rem]"
             nativeButton={false}
-            render={<Link href={`/agent?lot=${code}`} />}
+            render={<Link href={`/agent?lot=${code}`} onClick={onLeave} />}
           >
             <MessageSquarePlus />
             Add an inquiry

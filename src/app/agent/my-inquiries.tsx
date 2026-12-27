@@ -2,12 +2,13 @@
 
 // An agent's inquiries, on their phone: today's follow-ups first, then the rest.
 // One big button to log a new one. Tap a client to call, text, or update them.
-import { Phone, Plus } from "lucide-react";
+import { CircleCheck, Phone, Plus, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { FollowUp, InquirySheet, InquiryStatusBadge } from "@/components/inquiries/inquiry-sheet";
 import { Button } from "@/components/ui/button";
 import { isOpen } from "@/lib/inquiries";
+import { cn } from "@/lib/utils";
 import type { InquiryRow, LotOption } from "@/lib/queries/inquiries";
 import type { AuditEvent } from "@/lib/queries/people";
 
@@ -37,6 +38,8 @@ export function MyInquiries({
 }) {
   const [open, setOpen] = useState<string | null>(startLotId ? "new" : (startOpenId ?? null));
   const [lotForNew, setLotForNew] = useState(startLotId);
+  // A new inquiry closes the form and says so here, at the top of the list, with its card marked.
+  const [added, setAdded] = useState<{ id: string; text: string } | null>(null);
   // The app keeps this tab as it was when the agent comes back to it (from the Lots tab's
   // "Add an inquiry", or the calendar), so a new ?lot= or ?open= in the address opens the form
   // here too, not only on a fresh page load.
@@ -80,6 +83,26 @@ export function MyInquiries({
         </p>
       </div>
 
+      {added ? (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-900"
+        >
+          <CircleCheck className="mt-0.5 size-5 shrink-0 text-emerald-600" />
+          <p className="flex-1 text-[0.9375rem]">
+            <span className="font-semibold">{added.text}</span> It&apos;s in your list below. Tap it to call or update.
+          </p>
+          <button
+            type="button"
+            aria-label="Close this message"
+            onClick={() => setAdded(null)}
+            className="-m-1 flex size-9 shrink-0 items-center justify-center rounded-md text-emerald-800 outline-none hover:bg-emerald-100 focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
+      ) : null}
+
       {reminders}
 
       <Button size="lg" className="h-12 w-full text-[0.9375rem]" onClick={() => setOpen("new")}>
@@ -95,9 +118,9 @@ export function MyInquiries({
         </p>
       ) : null}
 
-      <Group title="Follow up today" items={due} today={today} onOpen={setOpen} />
-      <Group title="Coming up" items={later} today={today} onOpen={setOpen} />
-      <Group title="Reserved" items={reserved} today={today} onOpen={setOpen} />
+      <Group title="Follow up today" items={due} today={today} onOpen={setOpen} marked={added?.id} />
+      <Group title="Coming up" items={later} today={today} onOpen={setOpen} marked={added?.id} />
+      <Group title="Reserved" items={reserved} today={today} onOpen={setOpen} marked={added?.id} />
       {lost.length ? (
         <details className="group">
           <summary className="cursor-pointer list-none text-[0.875rem] font-semibold text-ink">
@@ -121,7 +144,11 @@ export function MyInquiries({
         // No report form: agents bring leads here, and the office reserves.
         canReport={Boolean(report)}
         onClose={close}
-        onCreated={(id) => setOpen(id)}
+        onCreated={(id, text) => {
+          close();
+          setAdded({ id, text });
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
       />
     </div>
   );
@@ -132,11 +159,14 @@ function Group({
   items,
   today,
   onOpen,
+  marked,
 }: {
   title: string;
   items: InquiryRow[];
   today: string;
   onOpen: (id: string) => void;
+  /** The one just added, outlined so the agent sees where it went. */
+  marked?: string;
 }) {
   if (items.length === 0) return null;
   return (
@@ -144,18 +174,34 @@ function Group({
       <h2 className="mb-3 text-[0.875rem] font-semibold text-ink">
         {title} <span className="font-normal text-grey">({items.length})</span>
       </h2>
-      <Cards items={items} today={today} onOpen={onOpen} />
+      <Cards items={items} today={today} onOpen={onOpen} marked={marked} />
     </section>
   );
 }
 
-function Cards({ items, today, onOpen }: { items: InquiryRow[]; today: string; onOpen: (id: string) => void }) {
+function Cards({
+  items,
+  today,
+  onOpen,
+  marked,
+}: {
+  items: InquiryRow[];
+  today: string;
+  onOpen: (id: string) => void;
+  marked?: string;
+}) {
   return (
     <ul className="space-y-2">
       {items.map((r) => {
         const tel = r.phone?.replace(/[^\d+]/g, "");
         return (
-          <li key={r.id} className="flex items-stretch overflow-hidden rounded-lg border border-border/80 bg-card">
+          <li
+            key={r.id}
+            className={cn(
+              "flex items-stretch overflow-hidden rounded-lg border bg-card",
+              r.id === marked ? "border-emerald-500 ring-2 ring-emerald-500/30" : "border-border/80",
+            )}
+          >
             <button
               type="button"
               onClick={() => onOpen(r.id)}

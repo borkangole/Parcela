@@ -40,7 +40,8 @@ export function InquirySheet({
   /** An agent may report a reservation from it. Off: the office reserves, so the sheet says so. */
   canReport?: boolean;
   onClose: () => void;
-  onCreated: (id: string) => void;
+  /** After a new one is saved; message is what to tell the person ("Ana Cruz was added."). */
+  onCreated: (id: string, message: string) => void;
 }) {
   const heading = useRef<HTMLElement>(null);
   const [message, setMessage] = useState<{ id: string; text: string } | null>(null);
@@ -85,7 +86,7 @@ export function InquirySheet({
                 defaultLotId={defaultLotId}
                 onSaved={(r) => {
                   setMessage({ id: r.id, text: r.message });
-                  onCreated(r.id);
+                  onCreated(r.id, r.message);
                 }}
               />
             </div>
