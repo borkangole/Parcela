@@ -2,7 +2,7 @@
 
 // The site plan with every lot coloured by its status. Same meaning as the logo:
 // sold lots are cherry. Reserved are black, available are open ground, on hold are hatched.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { BLOCKS } from "@/data/costa-preciosa";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,7 @@ const FILL: Record<LotStatus, string> = {
   AVAILABLE: "fill-white stroke-silver",
   RESERVED: "fill-ink stroke-ink",
   SOLD: "fill-cherry stroke-cherry",
-  UNAVAILABLE: "fill-[url(#lot-hatch)] stroke-silver",
+  UNAVAILABLE: "stroke-silver", // the hatch, named per board below
 };
 const TEXT: Record<LotStatus, string> = {
   AVAILABLE: "fill-grey",
@@ -33,6 +33,8 @@ type Lot = { code: string; status: LotStatus; area: number; block: string | null
 export function LotBoard({ lots }: { lots: Lot[] }) {
   const byCode = new Map(lots.map((l) => [l.code, l]));
   const [hover, setHover] = useState<Lot | null>(null);
+  // Its own pattern name, so a second board or map on the page never borrows this one's.
+  const hatch = `lot-hatch-${useId().replace(/[^\w-]/g, "")}`;
   const height = BLOCKS.length * ROW_H + (BLOCKS.length - 1) * ROAD;
 
   return (
@@ -47,7 +49,7 @@ export function LotBoard({ lots }: { lots: Lot[] }) {
         onMouseLeave={() => setHover(null)}
       >
         <defs>
-          <pattern id="lot-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="6" height="6" fill="#d4d4d4" />
             <line x1="0" y1="0" x2="0" y2="6" stroke="#b3b3b3" strokeWidth="2" />
           </pattern>
@@ -84,6 +86,7 @@ export function LotBoard({ lots }: { lots: Lot[] }) {
                       rx={2}
                       strokeWidth={active ? 2 : 1}
                       className={cn(FILL[status], "transition-[stroke] duration-150", active && "stroke-ink")}
+                      style={status === "UNAVAILABLE" ? { fill: `url(#${hatch})` } : undefined}
                     />
                     <text
                       x={lx + w / 2}

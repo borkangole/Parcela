@@ -4,7 +4,7 @@
 // (sold = cherry, as in the logo). Point at a lot for its details. Zoom with the buttons,
 // or click the map and use the mouse wheel; drag to move around when zoomed in.
 import { Minus, Plus, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { MapShape, Placement, ProjectPlan } from "@/data/plan-types";
 import { shortLotCode } from "@/data/projects";
 import { formatNumber } from "@/lib/format";
@@ -21,7 +21,7 @@ const FILL: Record<LotStatus, string> = {
   AVAILABLE: "fill-white",
   RESERVED: "fill-ink",
   SOLD: "fill-cherry",
-  UNAVAILABLE: "fill-[url(#map-hatch)]",
+  UNAVAILABLE: "", // the hatch, set per map below
 };
 const LABEL: Record<LotStatus, string> = {
   AVAILABLE: "fill-ink/70",
@@ -63,6 +63,12 @@ export function SiteMap({
   const byCode = new Map(lots.map((l) => [l.code, l]));
   const selectedShape = selected ? LOT_SHAPES.find((s) => s.code === selected) : undefined;
   const [hover, setHover] = useState<Lot | null>(null);
+  // Each map names its own patterns. Two maps can be on a page at once (the Lots tab stays
+  // in the page, hidden, while an inquiry's map is open), and a shared name would make the
+  // visible map borrow the hidden one's hatch, which draws nothing.
+  const uid = useId().replace(/[^\w-]/g, "");
+  const hatch = `map-hatch-${uid}`;
+  const easement = `map-easement-${uid}`;
 
   // What part of the plan is on screen, in plan metres. The whole plan to start with.
   const full = { x: -PAD, y: -PAD, w: MAP_SIZE.width + PAD * 2, h: MAP_SIZE.height + PAD * 2 };
@@ -192,11 +198,11 @@ export function SiteMap({
           }}
         >
           <defs>
-            <pattern id="map-hatch" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <pattern id={hatch} width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect width="1.6" height="1.6" fill="#d4d4d4" />
               <line x1="0" y1="0" x2="0" y2="1.6" stroke="#b3b3b3" strokeWidth="0.6" />
             </pattern>
-            <pattern id="map-easement" width="2.4" height="2.4" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+            <pattern id={easement} width="2.4" height="2.4" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
               <rect width="2.4" height="2.4" fill="#fafafa" />
               <line x1="0" y1="0" x2="0" y2="2.4" stroke="#e6e6e6" strokeWidth="0.5" />
             </pattern>
@@ -212,9 +218,9 @@ export function SiteMap({
                 className={cn(
                   "stroke-silver",
                   s.kind === "ROAD" && "fill-[#f1f1f1]",
-                  s.kind === "EASEMENT" && "fill-[url(#map-easement)]",
                   s.kind === "EXCLUDED" && "fill-[#fbfbfb]",
                 )}
+                style={s.kind === "EASEMENT" ? { fill: `url(#${easement})` } : undefined}
                 strokeDasharray={s.kind === "EXCLUDED" ? "6 3 1 3" : undefined}
               />
               {/* Named areas and excluded land get a label; roads are clear enough as they are. */}
@@ -250,6 +256,7 @@ export function SiteMap({
                   strokeWidth={active ? 2.5 : 1}
                   strokeLinejoin="round"
                   className={cn(FILL[status], active ? "stroke-ink" : "stroke-ink/35", "transition-[stroke-width] duration-150")}
+                  style={status === "UNAVAILABLE" ? { fill: `url(#${hatch})` } : undefined}
                 />
                 <text
                   x={s.label[0]}

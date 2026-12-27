@@ -99,6 +99,8 @@ export function SatelliteMap({
   const mapRef = useRef<L.Map | null>(null);
   const planPane = useRef<HTMLElement | null>(null);
   const renderer = useRef<L.SVG | null>(null);
+  // This map's own pattern names (see addPatterns).
+  const patterns = useRef({ hatch: "sat-hatch", easement: "sat-easement" });
   // The latest values, for Leaflet's handlers, without rebuilding the map when they change.
   const latest = useRef({ drawn, onSelect });
   useEffect(() => {
@@ -224,7 +226,7 @@ export function SatelliteMap({
     else if (own ?? start.drawn[0]) map.fitBounds(boundsOf([own ?? start.drawn[0]]), { ...SITE_PAD, maxZoom: 18 });
     // The drawing layer exists once the map has a view; then it gets the plan's hatches.
     svg.addTo(map);
-    addPatterns((svg as unknown as { _container: SVGSVGElement })._container);
+    patterns.current = addPatterns((svg as unknown as { _container: SVGSVGElement })._container);
     sizeText();
     whatsFramed();
 
@@ -261,7 +263,11 @@ export function SatelliteMap({
 
       for (const s of site.plan.map.others) {
         if (!s.kind) continue;
-        L.polygon(shapeToLatLngs(placement, mapSize, s.path), { renderer: svg, interactive: false, ...OTHER_STYLE[s.kind] }).addTo(group);
+        L.polygon(shapeToLatLngs(placement, mapSize, s.path), {
+          renderer: svg,
+          interactive: false,
+          ...ownPatterns(OTHER_STYLE[s.kind], patterns.current),
+        }).addTo(group);
         const name = s.name ?? OTHER_NAME[s.kind];
         if (name) label(s.label, name, AREA_TEXT);
       }
@@ -274,7 +280,7 @@ export function SatelliteMap({
           renderer: svg,
           ...LOT_LINE,
           ...(far ? FAR_LINE : {}),
-          ...LOT_STYLE[status],
+          ...ownPatterns(LOT_STYLE[status], patterns.current),
           ...(far ? FAR_FILL[status] : {}),
           ...(faint ? { opacity: 0.3, fillOpacity: 0.05 } : {}),
         };
@@ -441,16 +447,30 @@ function escapeHtml(text: string) {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-/** Hatches for on-hold lots and the easement, in white for the photo, in the map's drawing layer. */
+let patternCount = 0;
+
+/** Points a style's "url(#sat-hatch)" or "url(#sat-easement)" at this map's own copy. */
+function ownPatterns(style: L.PathOptions, ids: { hatch: string; easement: string }): L.PathOptions {
+  if (style.fillColor === "url(#sat-hatch)") return { ...style, fillColor: `url(#${ids.hatch})` };
+  if (style.fillColor === "url(#sat-easement)") return { ...style, fillColor: `url(#${ids.easement})` };
+  return style;
+}
+
+/**
+ * Hatches for on-hold lots and the easement, in white for the photo, in the map's drawing layer.
+ * Numbered per map: with two maps on a page (one hidden), a shared name would draw nothing.
+ */
 function addPatterns(svg: SVGSVGElement) {
+  const n = ++patternCount;
   const ns = "http://www.w3.org/2000/svg";
   const defs = document.createElementNS(ns, "defs");
   defs.innerHTML =
-    '<pattern id="sat-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+    `<pattern id="sat-hatch-${n}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
     '<rect width="6" height="6" fill="#0b0b0b" fill-opacity="0.45"/><line x1="0" y1="0" x2="0" y2="6" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.5"/></pattern>' +
-    '<pattern id="sat-easement" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">' +
+    `<pattern id="sat-easement-${n}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">` +
     '<line x1="0" y1="0" x2="0" y2="7" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1"/></pattern>';
   svg.prepend(defs);
+  return { hatch: `sat-hatch-${n}`, easement: `sat-easement-${n}` };
 }
 
 /** Images don't say why they failed, so ask the service directly: Esri answers with the reason. */
