@@ -183,6 +183,10 @@ export function Landing() {
                   <Point icon={CalendarDays} title="Follow-ups and site visits">
                     Today&rsquo;s calls and visits come first, and sit on your calendar.
                   </Point>
+                  <Point icon={FileCheck2} title="Report a reservation">
+                    Enter the fee you collected and a photo of the receipt. The lot is held at once, and the office
+                    confirms.
+                  </Point>
                   <Point icon={BellRing} title="Reminders before a payment is due">
                     A ready message for each client, sent from your own phone.
                   </Point>
@@ -295,7 +299,11 @@ const PLACE = [
 
 const STEPS = [
   { who: "Agent", title: "Inquiry", text: "The agent logs the client and the lot they like." },
-  { who: "Office", title: "Reservation", text: "The office takes the fee, sets the terms and reserves the lot." },
+  {
+    who: "Agent and office",
+    title: "Reservation",
+    text: "The agent reports the fee; the office confirms and sets the terms.",
+  },
   { who: "Office", title: "Down payment", text: "Paid monthly, a receipt each time. The lot shows Sold." },
   { who: "Office", title: "Balance", text: "Through Pag-IBIG, a bank, or in-house monthly payments." },
   { who: "Office", title: "Title transfer", text: "Deed, taxes and the Registry of Deeds, then the new title." },
@@ -318,13 +326,16 @@ function AgentPhone() {
           <p className="font-mono text-[0.625rem] tracking-[0.22em] text-ink-3 uppercase">Block 08</p>
           <p className="mt-1 text-[1.25rem] font-semibold">Lot 87</p>
           <p className="text-[0.8125rem] text-ink-3">249.39 sq.m.</p>
-          <div className="mt-4 flex h-11 items-center justify-center gap-2 rounded-lg bg-ink text-[0.875rem] font-medium text-white">
-            <UserPlus className="size-4" />
-            Add an inquiry
+          <div className="mt-4 grid gap-2">
+            <div className="flex h-11 items-center justify-center gap-2 rounded-lg bg-ink text-[0.875rem] font-medium text-white">
+              <FileCheck2 className="size-4" />
+              Report a reservation
+            </div>
+            <div className="flex h-11 items-center justify-center gap-2 rounded-lg border border-border text-[0.875rem] font-medium text-ink">
+              <UserPlus className="size-4" />
+              Add an inquiry
+            </div>
           </div>
-          <p className="mt-3 text-[0.75rem] leading-snug text-ink-3">
-            When the buyer pays the reservation, the office reserves the lot for you.
-          </p>
         </div>
       </div>
     </div>

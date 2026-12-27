@@ -48,8 +48,8 @@ export function LotBoard({ lots }: { lots: Lot[] }) {
       >
         <defs>
           <pattern id="lot-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="6" height="6" fill="#f3f3f3" />
-            <line x1="0" y1="0" x2="0" y2="6" stroke="#d9d9d9" strokeWidth="2" />
+            <rect width="6" height="6" fill="#d4d4d4" />
+            <line x1="0" y1="0" x2="0" y2="6" stroke="#b3b3b3" strokeWidth="2" />
           </pattern>
         </defs>
         {BLOCKS.map((block, row) => {

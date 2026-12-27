@@ -193,8 +193,8 @@ export function SiteMap({
         >
           <defs>
             <pattern id="map-hatch" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <rect width="1.6" height="1.6" fill="#f3f3f3" />
-              <line x1="0" y1="0" x2="0" y2="1.6" stroke="#d9d9d9" strokeWidth="0.6" />
+              <rect width="1.6" height="1.6" fill="#d4d4d4" />
+              <line x1="0" y1="0" x2="0" y2="1.6" stroke="#b3b3b3" strokeWidth="0.6" />
             </pattern>
             <pattern id="map-easement" width="2.4" height="2.4" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
               <rect width="2.4" height="2.4" fill="#fafafa" />

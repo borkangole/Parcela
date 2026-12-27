@@ -20,7 +20,8 @@
     "db:generate": "drizzle-kit generate",
     "create-admin": "tsx src/db/create-admin.ts",
     "email:digest": "tsx --conditions=react-server src/db/send-digests.ts",
-    "import:buyers": "tsx --conditions=react-server src/db/import-buyers.ts"
+    "import:buyers": "tsx --conditions=react-server src/db/import-buyers.ts",
+    "lots:hold": "tsx src/db/hold-lots.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

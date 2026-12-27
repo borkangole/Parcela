@@ -447,7 +447,7 @@ function addPatterns(svg: SVGSVGElement) {
   const defs = document.createElementNS(ns, "defs");
   defs.innerHTML =
     '<pattern id="sat-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
-    '<rect width="6" height="6" fill="#ffffff" fill-opacity="0.1"/><line x1="0" y1="0" x2="0" y2="6" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1.5"/></pattern>' +
+    '<rect width="6" height="6" fill="#0b0b0b" fill-opacity="0.45"/><line x1="0" y1="0" x2="0" y2="6" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.5"/></pattern>' +
     '<pattern id="sat-easement" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">' +
     '<line x1="0" y1="0" x2="0" y2="7" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1"/></pattern>';
   svg.prepend(defs);

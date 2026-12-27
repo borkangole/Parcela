@@ -378,7 +378,7 @@ html[data-intro="play"] .site-lot {
 
 /* Hatched fill for lots on hold (swatches and bars). */
 .lot-hatch {
-  background: repeating-linear-gradient(45deg, #f3f3f3 0 2px, var(--silver) 2px 3px);
+  background: repeating-linear-gradient(45deg, #d4d4d4 0 2px, #b3b3b3 2px 3px);
 }
 
 /* Sidebar: a thin cherry marker beside the page you're on. */
