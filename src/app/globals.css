@@ -160,6 +160,20 @@ body {
   animation: login-rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+/* Landing page: the lot the agent has tapped, breathing (3 s a cycle). */
+.landing-pulse {
+  animation: landing-pulse 3s ease-in-out infinite;
+}
+@keyframes landing-pulse {
+  0%,
+  100% {
+    fill-opacity: 1;
+  }
+  50% {
+    fill-opacity: 0.35;
+  }
+}
+
 /* Site plan lots appear one after another, like a plan being drawn. */
 .site-lot {
   animation: lot-in 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -212,7 +226,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .login-enter,
   .site-lot,
-  .login-swap {
+  .login-swap,
+  .landing-pulse {
     animation: none;
   }
 }

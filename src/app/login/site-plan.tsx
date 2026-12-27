@@ -18,7 +18,7 @@ const FRAME = { x: -4, y: -4, width: OVERVIEW_SIZE.width + 8, height: OVERVIEW_S
 type Site = { plan: ProjectPlan; n: number; at: [number, number]; caption: [number, number]; align: "start" | "end"; count: number; area: number };
 type Hovered = { code: string; block: string; area: number; site: string } | null;
 
-export function SiteShowcase() {
+export function SiteShowcase({ bare }: { bare?: boolean } = {}) {
   const [hovered, setHovered] = useState<Hovered>(null);
 
   const { sites, info, totals } = useMemo(() => {
@@ -44,18 +44,23 @@ export function SiteShowcase() {
 
   return (
     <div>
-      <p
-        className="login-enter font-mono text-[0.6875rem] tracking-[0.24em] text-grey uppercase"
-        style={{ animationDelay: "120ms" }}
-      >
-        {sites.length > 1 ? "Site maps" : "Site map"}
-      </p>
-      <h2
-        className="login-enter mt-3 mb-10 text-[2.5rem] leading-none font-semibold tracking-[-0.02em] 2xl:text-[3.25rem]"
-        style={{ animationDelay: "180ms" }}
-      >
-        {sites.length > 1 ? sites[0].plan.location : sites[0]?.plan.name}
-      </h2>
+      {/* bare: the picture alone, under the page's own heading (the landing page) */}
+      {!bare && (
+        <>
+          <p
+            className="login-enter font-mono text-[0.6875rem] tracking-[0.24em] text-grey uppercase"
+            style={{ animationDelay: "120ms" }}
+          >
+            {sites.length > 1 ? "Site maps" : "Site map"}
+          </p>
+          <h2
+            className="login-enter mt-3 mb-10 text-[2.5rem] leading-none font-semibold tracking-[-0.02em] 2xl:text-[3.25rem]"
+            style={{ animationDelay: "180ms" }}
+          >
+            {sites.length > 1 ? sites[0].plan.location : sites[0]?.plan.name}
+          </h2>
+        </>
+      )}
 
       <svg
         viewBox={`${FRAME.x} ${FRAME.y} ${FRAME.width} ${FRAME.height}`}

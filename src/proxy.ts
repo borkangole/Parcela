@@ -10,11 +10,13 @@ import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 
 // The home-screen manifest is fetched without a login, before anyone signs in.
+// "/" is the public landing page (it sends signed-in visitors on into the app).
 const PUBLIC_PATHS = ["/login", "/manifest.webmanifest"];
+const PUBLIC_EXACT = ["/"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const isPublic = PUBLIC_EXACT.includes(pathname) || PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const hasSession = Boolean(getSessionCookie(request));
 
   if (!hasSession && !isPublic) {
