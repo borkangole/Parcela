@@ -6,7 +6,7 @@ import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import { STATUS_LABEL, StatusSwatch } from "@/components/lots/lot-status";
+import { CATEGORY_NAME, STATUS_LABEL, StatusSwatch } from "@/components/lots/lot-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -15,7 +15,7 @@ import { describeLotEvent } from "@/lib/audit-text";
 import { formatDateTime, formatNumber, formatPesoExact, formatPrice } from "@/lib/format";
 import { areaToMilli, centavosToString, perSqmFromTotal, toCentavos, totalFromPerSqm } from "@/lib/money";
 import type { LotEvent, LotRow } from "@/lib/queries/lots";
-import { shortLotCode } from "@/data/projects";
+import { lotCategory, shortLotCode } from "@/data/projects";
 import { cn } from "@/lib/utils";
 import { type ActionResult, saveLotDetails, setLotHold } from "./actions";
 
@@ -344,7 +344,9 @@ function Availability({ lot }: { lot: LotRow }) {
 // ─────────────────────────── Read-only (agents) ───────────────────────────
 
 function ReadOnly({ lot }: { lot: LotRow }) {
+  const kind = lotCategory(lot.code);
   const rows: [string, string][] = [
+    ["Kind", kind ? `${CATEGORY_NAME[kind]} lot` : "Regular lot"],
     ["Price per sq.m.", lot.pricePerSqm ? formatPrice(lot.pricePerSqm) : "Not set"],
     ["Total price", lot.totalPrice ? formatPrice(lot.totalPrice) : "Not set"],
     ["Title no.", lot.titleNo ?? "—"],

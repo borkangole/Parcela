@@ -54,7 +54,9 @@ async function AvailableLots() {
         </p>
         <p className="mt-3 text-[0.875rem] text-ink">
           <span className="font-semibold">White lots are open to sell.</span> Grey ones are on hold, black ones are
-          reserved, red ones are sold.
+          reserved, red ones are sold. A <span className="font-medium text-[#2563eb]">blue outline</span> is a corner
+          lot, an <span className="font-medium text-[#d97706]">orange outline</span> a prime lot (on two roads or the
+          main road).
         </p>
         <p className="mt-1 text-[0.875rem] text-ink">
           {reportSites.size ? "Tap a lot to log an inquiry or report a reservation." : "Tap a lot to log an inquiry for it."}{" "}

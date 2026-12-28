@@ -4,12 +4,12 @@
 // (sold = cherry, as in the logo). Point at a lot for its details. Zoom with the buttons,
 // or click the map and use the mouse wheel; drag to move around when zoomed in.
 import { Minus, Plus, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { MapShape, Placement, ProjectPlan } from "@/data/plan-types";
-import { shortLotCode } from "@/data/projects";
+import { lotCategory, planCategories, shortLotCode } from "@/data/projects";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { type LotStatus, STATUS_LABEL, StatusLegend, StatusSwatch } from "./lot-status";
+import { CATEGORY_COLOR, CATEGORY_NAME, type LotStatus, STATUS_LABEL, StatusLegend, StatusSwatch } from "./lot-status";
 
 export type Lot = { code: string; status: LotStatus; area: number; block: string | null; notes: string | null };
 /** One subdivision for the satellite map: where it sits and its lots' statuses. */
@@ -61,6 +61,8 @@ export function SiteMap({
 }: { plan: ProjectPlan; lots: Lot[]; size?: "compact" | "large"; captions?: MapCaption[] } & MapSelection) {
   const { lots: LOT_SHAPES, others: OTHER_SHAPES, size: MAP_SIZE } = plan.map;
   const byCode = new Map(lots.map((l) => [l.code, l]));
+  // Corner and prime lots: outlined in their colour, on top of every lot, so the status fill stays.
+  const kinds = useMemo(() => planCategories(plan), [plan]);
   const selectedShape = selected ? LOT_SHAPES.find((s) => s.code === selected) : undefined;
   const [hover, setHover] = useState<Lot | null>(null);
   // Each map names its own patterns. Two maps can be on a page at once (the Lots tab stays
@@ -272,6 +274,24 @@ export function SiteMap({
             );
           })}
 
+          {/* Corner and prime outlines, over the lots (not on the one being pointed at, which keeps its dark outline) */}
+          {LOT_SHAPES.map((s) => {
+            const kind = kinds.get(s.code);
+            if (!kind || hover?.code === s.code) return null;
+            return (
+              <path
+                key={`kind-${s.code}`}
+                d={s.path}
+                vectorEffect="non-scaling-stroke"
+                strokeWidth={2.25}
+                strokeLinejoin="round"
+                fill="none"
+                stroke={CATEGORY_COLOR[kind]}
+                className={cn("pointer-events-none", dimmed?.has(s.code) && "opacity-25")}
+              />
+            );
+          })}
+
           {/* Site names, in the open ground beside each site */}
           {captions?.map((c) => (
             <g key={c.title} textAnchor={c.align} className="pointer-events-none font-mono uppercase">
@@ -318,13 +338,14 @@ export function SiteMap({
         {pxPerM ? <ScaleBar pxPerM={pxPerM} /> : null}
       </div>
 
-      <LotReadout lot={hover} />
+      <LotReadout lot={hover} kinds={kinds.size > 0} />
     </div>
   );
 }
 
 /** The line under a map: the lot you're pointing at, or the colour key. */
-export function LotReadout({ lot, site }: { lot: Lot | null; site?: string | null }) {
+export function LotReadout({ lot, site, kinds }: { lot: Lot | null; site?: string | null; kinds?: boolean }) {
+  const kind = lot ? lotCategory(lot.code) : undefined;
   return (
     <div className="mt-4 flex min-h-5 items-center gap-2.5 text-[0.8125rem]" aria-live="polite">
       {lot ? (
@@ -332,13 +353,14 @@ export function LotReadout({ lot, site }: { lot: Lot | null; site?: string | nul
           <StatusSwatch status={lot.status} />
           <span className="font-medium text-ink tabular-nums">Lot {lot.code}</span>
           <span className="truncate text-grey">
-            Block {lot.block} · {formatNumber(lot.area)} sq.m. · {STATUS_LABEL[lot.status]}
+            Block {lot.block} · {formatNumber(lot.area)} sq.m. · {kind ? `${CATEGORY_NAME[kind]} lot · ` : ""}
+            {STATUS_LABEL[lot.status]}
             {lot.notes ? ` · ${lot.notes}` : ""}
             {site ? ` · ${site}` : ""}
           </span>
         </>
       ) : (
-        <StatusLegend />
+        <StatusLegend kinds={kinds} />
       )}
     </div>
   );

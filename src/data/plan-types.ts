@@ -19,9 +19,12 @@ export type PlanLot = {
   area: number;
   /** Kept off sale, with the reason. */
   onHold?: string;
-  /** A corner lot, priced at the corner rate. */
-  corner?: true;
+  /** A corner or prime lot, priced at that rate; none is a regular lot. Outlined on the maps. */
+  category?: LotCategory;
 };
+/** Corner: on a corner. Prime: on two roads or the main road. Each has its own price per sq.m. */
+export type LotCategory = "corner" | "prime";
+
 export type PlanBlock = { name: string; area: string; lots: PlanLot[] };
 export type OtherArea = {
   code: string;
@@ -45,5 +48,5 @@ export type ProjectPlan = {
   others: OtherArea[];
   map: { size: { width: number; height: number }; lots: MapShape[]; others: MapShape[] };
   /** List prices per sq.m., when AAAC has set them: a lot's price is its area × its rate. */
-  pricePerSqm?: { regular: number; corner: number };
+  pricePerSqm?: { regular: number } & Partial<Record<LotCategory, number>>;
 };

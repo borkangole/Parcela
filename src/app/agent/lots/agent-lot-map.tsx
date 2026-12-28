@@ -11,8 +11,8 @@ import type { MapSite } from "@/components/lots/site-map";
 import { AllSitesMapPanel } from "@/components/lots/site-map-panel";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { shortLotCode } from "@/data/projects";
-import type { LotStatus } from "@/components/lots/lot-status";
+import { lotCategory, shortLotCode } from "@/data/projects";
+import { CATEGORY_COLOR, CATEGORY_NAME, CategorySwatch, type LotStatus } from "@/components/lots/lot-status";
 import { formatNumber, formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -116,23 +116,39 @@ export function AgentLotMap({ sites, lots }: { sites: MapSite[]; lots: AgentLot[
                   <span className="text-[0.8125rem] font-normal text-grey">{list.length} available</span>
                 </h3>
                 <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {list.map((l) => (
-                    <li key={l.code}>
-                      <button
-                        type="button"
-                        onClick={() => setPicked(l.code)}
-                        className="block w-full rounded-md border border-border/80 bg-card px-4 py-3 text-left transition-colors outline-none hover:border-silver focus-visible:ring-2 focus-visible:ring-ring active:bg-muted/60"
-                      >
-                        <p className="text-[0.9375rem] font-semibold text-ink tabular-nums">{shortLotCode(l.code)}</p>
-                        <p className="text-[0.8125rem] text-grey tabular-nums">{formatNumber(l.area)} sq.m.</p>
-                        {l.totalPrice ? (
-                          <p className="mt-1 text-[0.8125rem] font-medium text-ink tabular-nums">
-                            {formatPrice(l.totalPrice)}
+                  {list.map((l) => {
+                    // Corner and prime lots carry their outline colour here too, with the word.
+                    const kind = lotCategory(l.code);
+                    return (
+                      <li key={l.code}>
+                        <button
+                          type="button"
+                          onClick={() => setPicked(l.code)}
+                          style={kind ? { borderColor: CATEGORY_COLOR[kind] } : undefined}
+                          className={cn(
+                            "block w-full rounded-md border bg-card px-4 py-3 text-left transition-colors outline-none hover:border-silver focus-visible:ring-2 focus-visible:ring-ring active:bg-muted/60",
+                            kind ? "border-2" : "border-border/80",
+                          )}
+                        >
+                          <p className="flex items-center justify-between gap-2 text-[0.9375rem] font-semibold text-ink tabular-nums">
+                            {shortLotCode(l.code)}
+                            {kind ? (
+                              <span className="flex items-center gap-1 text-[0.75rem] font-medium text-grey">
+                                <CategorySwatch category={kind} />
+                                {CATEGORY_NAME[kind]}
+                              </span>
+                            ) : null}
                           </p>
-                        ) : null}
-                      </button>
-                    </li>
-                  ))}
+                          <p className="text-[0.8125rem] text-grey tabular-nums">{formatNumber(l.area)} sq.m.</p>
+                          {l.totalPrice ? (
+                            <p className="mt-1 text-[0.8125rem] font-medium text-ink tabular-nums">
+                              {formatPrice(l.totalPrice)}
+                            </p>
+                          ) : null}
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ))}
@@ -159,6 +175,7 @@ function LotCard({ lot, onLeave }: { lot: AgentLot; onLeave: () => void }) {
   const taken = lot.status === "AVAILABLE" ? null : TAKEN[lot.status];
   const free = !taken;
   const code = encodeURIComponent(lot.code);
+  const kind = lotCategory(lot.code);
   return (
     <div className="mx-auto w-full max-w-xl space-y-5 px-6 pt-6 pb-8">
       <div>
@@ -173,6 +190,12 @@ function LotCard({ lot, onLeave }: { lot: AgentLot; onLeave: () => void }) {
           {formatNumber(lot.area)} sq.m.
           {lot.totalPrice ? ` · ${formatPrice(lot.totalPrice)}` : " · price not set yet"}
         </SheetDescription>
+        {kind ? (
+          <p className="mt-2 flex items-center gap-2 text-[0.875rem] font-medium text-ink">
+            <CategorySwatch category={kind} />
+            {CATEGORY_NAME[kind]} lot{kind === "prime" ? ": on two roads or the main road" : ": on a corner"}
+          </p>
+        ) : null}
       </div>
 
       <p

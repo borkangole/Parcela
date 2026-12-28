@@ -13,10 +13,10 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MapShape, ProjectPlan } from "@/data/plan-types";
-import { planFor, shortLotCode } from "@/data/projects";
+import { planCategories, planFor, shortLotCode } from "@/data/projects";
 import { planCorners, planToLatLng, shapeToLatLngs } from "@/lib/geo";
 import { cn } from "@/lib/utils";
-import type { LotStatus } from "./lot-status";
+import { CATEGORY_COLOR, type LotStatus } from "./lot-status";
 import { type Lot, LotReadout, MAP_HEIGHT, type MapSelection, type MapSite } from "./site-map";
 
 const KEY = process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
@@ -303,6 +303,22 @@ export function SatelliteMap({
         if (!far) label(s.label, shortLotCode(s.code), faint ? `${LOT_TEXT}opacity:.35;` : LOT_TEXT);
       }
 
+      // Corner and prime lots: outlined in their colour over the photo, as on the plan (thinner zoomed out).
+      const kinds = planCategories(site.plan);
+      for (const s of site.plan.map.lots) {
+        const kind = kinds.get(s.code);
+        if (!kind) continue;
+        L.polygon(shapeToLatLngs(placement, mapSize, s.path), {
+          renderer: svg,
+          interactive: false,
+          fill: false,
+          color: CATEGORY_COLOR[kind],
+          weight: far ? 1.25 : 2.25,
+          lineJoin: "round",
+          opacity: dimmed?.has(s.code) ? 0.3 : 1,
+        }).addTo(group);
+      }
+
       // Where each site is when zoomed out: a cherry pin on its middle with its name tag above.
       // Only with more than one site to tell apart.
       if (drawn.length > 1) {
@@ -396,7 +412,11 @@ export function SatelliteMap({
         ) : null}
       </div>
 
-      <LotReadout lot={hover?.lot ?? null} site={hover?.site} />
+      <LotReadout
+        lot={hover?.lot ?? null}
+        site={hover?.site}
+        kinds={drawn.some((s) => planCategories(s.plan).size > 0)}
+      />
     </div>
   );
 }

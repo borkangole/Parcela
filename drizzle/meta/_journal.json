@@ -183,6 +183,13 @@
       "when": 1798229677647,
       "tag": "0025_agents_report",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798443200127,
+      "tag": "0026_consolacion_prime_prices",
+      "breakpoints": true
     }
   ]
 }

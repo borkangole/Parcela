@@ -5,12 +5,12 @@
 // table always agree.
 import { ChevronRight, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { type LotStatus, STATUS_LABEL, StatusSwatch } from "@/components/lots/lot-status";
+import { CATEGORY_NAME, CategorySwatch, type LotStatus, STATUS_LABEL, StatusSwatch } from "@/components/lots/lot-status";
 import { Chip, Chips } from "@/components/app/chips";
 import type { MapSite } from "@/components/lots/site-map";
 import { AllSitesMapPanel } from "@/components/lots/site-map-panel";
 import { Input } from "@/components/ui/input";
-import { planFor, shortLotCode } from "@/data/projects";
+import { lotCategory, planFor, shortLotCode } from "@/data/projects";
 import { formatNumber, formatPrice } from "@/lib/format";
 import type { LotEvent, LotRow } from "@/lib/queries/lots";
 import { cn } from "@/lib/utils";
@@ -222,6 +222,7 @@ export function LotsWorkspace({
                     </td>
                     <td className="hidden px-3 py-3 text-right text-ink tabular-nums md:table-cell">
                       {l.pricePerSqm ? formatPrice(l.pricePerSqm) : <span className="text-silver">—</span>}
+                      <LotKind code={l.code} />
                     </td>
                     <td className="py-3 pr-6 pl-3 text-right font-medium text-ink tabular-nums md:px-3">
                       {l.totalPrice ? formatPrice(l.totalPrice) : <span className="font-normal text-silver">—</span>}
@@ -266,5 +267,17 @@ export function LotsWorkspace({
         onClose={() => openLot(null)}
       />
     </div>
+  );
+}
+
+/** "Corner" or "Prime" under a lot's rate, with its map outline colour; nothing for a regular lot. */
+function LotKind({ code }: { code: string }) {
+  const kind = lotCategory(code);
+  if (!kind) return null;
+  return (
+    <span className="mt-0.5 flex items-center justify-end gap-1.5 text-[0.75rem] text-grey">
+      <CategorySwatch category={kind} />
+      {CATEGORY_NAME[kind]}
+    </span>
   );
 }

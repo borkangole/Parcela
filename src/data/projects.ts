@@ -6,7 +6,7 @@
 // src/data/<name>.ts, add it below, then run `npm run db:seed`.
 import * as costaMap from "./costa-preciosa-map";
 import * as costa from "./costa-preciosa";
-import type { MapShape, ProjectPlan } from "./plan-types";
+import type { LotCategory, MapShape, ProjectPlan } from "./plan-types";
 import * as consolacionMap from "./consolacion-map";
 import * as consolacion from "./consolacion";
 
@@ -133,9 +133,23 @@ export function overviewPlan(only?: string[]): ProjectPlan {
   };
 }
 
+export const CATEGORY_LABEL: Record<LotCategory, string> = { corner: "Corner", prime: "Prime" };
+
+/** Each corner or prime lot's kind, by code. Regular lots aren't listed. */
+export function planCategories(plan: ProjectPlan): Map<string, LotCategory> {
+  return new Map(plan.blocks.flatMap((b) => b.lots.flatMap((l) => (l.category ? [[l.code, l.category] as const] : []))));
+}
+
+const CATEGORY_BY_CODE = new Map(PLANS.flatMap((p) => [...planCategories(p)]));
+
+/** A lot's kind by its code (codes are unique across the subdivisions); undefined for a regular lot. */
+export function lotCategory(code: string): LotCategory | undefined {
+  return CATEGORY_BY_CODE.get(code);
+}
+
 /** A lot's list price from its plan, if the plan has prices: [₱ per sq.m., ₱ total]. */
-export function planPrice(plan: ProjectPlan, lot: { area: number; corner?: true }): [number, number] | null {
+export function planPrice(plan: ProjectPlan, lot: { area: number; category?: LotCategory }): [number, number] | null {
   if (!plan.pricePerSqm) return null;
-  const rate = lot.corner ? plan.pricePerSqm.corner : plan.pricePerSqm.regular;
+  const rate = (lot.category && plan.pricePerSqm[lot.category]) ?? plan.pricePerSqm.regular;
   return [rate, Math.round(lot.area * rate * 100) / 100];
 }
