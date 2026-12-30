@@ -155,7 +155,7 @@ function Copy({ c, p, applied, purpose, balanceAfter, printedOn, printedBy, labe
 
       <header className="flex items-start justify-between gap-6 border-b-2 border-ink pb-4">
         <div>
-          <p className="text-[1.0625rem] font-semibold tracking-[-0.01em]">AAAC Corporation</p>
+          <p className="text-[1.0625rem] font-semibold tracking-[-0.01em]">AAA Realty</p>
           <p className="mt-0.5 text-[0.75rem] text-grey">
             {c.site.name}
             {c.site.location ? ` · ${c.site.location}` : ""}
@@ -272,7 +272,7 @@ function Copy({ c, p, applied, purpose, balanceAfter, printedOn, printedBy, labe
 
       {pending ? (
         <p className="mt-3 text-[0.75rem] text-grey">
-          This payment is being checked. It counts toward the balance once AAAC Corporation verifies it.
+          This payment is being checked. It counts toward the balance once AAA Realty verifies it.
         </p>
       ) : null}
 

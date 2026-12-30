@@ -69,7 +69,7 @@ async function Letter({ params }: Pick<PageProps<"/contracts/[id]/notices/[notic
       <article className="mx-auto max-w-[52rem] rounded-lg border border-border/80 bg-white px-6 py-8 text-[0.9375rem] leading-relaxed text-ink shadow-xs sm:px-14 sm:py-12 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
         <header className="flex flex-wrap items-start justify-between gap-6 border-b-2 border-ink pb-5">
           <div>
-            <p className="text-[1.125rem] font-semibold tracking-[-0.01em]">AAAC Corporation</p>
+            <p className="text-[1.125rem] font-semibold tracking-[-0.01em]">AAA Realty</p>
             <p className="mt-0.5 text-[0.8125rem] text-grey">
               {c.site.name}
               {c.site.location ? ` · ${c.site.location}` : ""}
@@ -138,7 +138,7 @@ async function Letter({ params }: Pick<PageProps<"/contracts/[id]/notices/[notic
             <p>Sincerely,</p>
             <div className="h-12 border-b border-ink" />
             <p className="mt-1 min-h-[1.25rem] text-[0.8125rem] font-medium uppercase">{c.site.ownerName ?? ""}</p>
-            <p className="text-[0.75rem] text-grey">For AAAC Corporation</p>
+            <p className="text-[0.75rem] text-grey">For AAA Realty</p>
           </div>
           {/* Proof the buyer got it: signed on the office's copy */}
           <div className="w-60">
@@ -157,9 +157,9 @@ function whatHappensNext(n: Notice, lapsed: boolean): string {
   if (n.number < 3) {
     return `If we do not receive it, we will send you ${
       n.number === 1 ? "a second notice" : "a third and final notice"
-    }. After three notices, AAAC Corporation may forfeit your ${lapsed ? "reservation" : "contract"} and offer the lot to other buyers.`;
+    }. After three notices, AAA Realty may forfeit your ${lapsed ? "reservation" : "contract"} and offer the lot to other buyers.`;
   }
   return lapsed
-    ? "If we do not receive it, AAAC Corporation may forfeit your reservation, keep the payments already made, and offer the lot to other buyers."
-    : "If we do not receive it, AAAC Corporation may end your contract and offer the lot to other buyers, as your contract and the law allow.";
+    ? "If we do not receive it, AAA Realty may forfeit your reservation, keep the payments already made, and offer the lot to other buyers."
+    : "If we do not receive it, AAA Realty may end your contract and offer the lot to other buyers, as your contract and the law allow.";
 }

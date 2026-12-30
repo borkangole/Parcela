@@ -157,7 +157,7 @@ export type ContractRow = {
   reservationExpiresOn: string | null;
   /** Lapsed or in default: which of the 3 notices were sent, and what comes next. */
   forfeiture: Forfeiture | null;
-  forfeited: boolean; // cancelled by AAAC after the 3 notices
+  forfeited: boolean; // cancelled by AAA Realty after the 3 notices
 };
 
 /** Every contract, or only those in some subdivisions. `today` is for the 7 AM email's tests. */

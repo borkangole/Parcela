@@ -27,7 +27,7 @@ import type { ContractDefaults } from "../lib/contract-defaults";
 // - A late payment pays a penalty: 1.5% was suggested (we take it per month on the late amount).
 export const MAX_RESERVATION_DAYS = 30;
 export const RESERVATION_DAY_CHOICES = [10, 15, 25, 30] as const;
-export const DOWN_PAYMENT_MONTH_CHOICES = [12, 16, 18, 24] as const; // AAAC's price list (Consolacion)
+export const DOWN_PAYMENT_MONTH_CHOICES = [12, 16, 18, 24] as const; // AAA Realty's price list (Consolacion)
 // Months for an in-house balance, from the same price list.
 export const IN_HOUSE_MONTH_CHOICES = [36, 48, 60, 72] as const;
 

@@ -511,7 +511,7 @@ function StandingNotice({ standing, late }: { standing: Standing; late: number }
       <p className="mt-1 text-grey">
         {serious ? (
           <>
-            {standing.missed} payments missed in a row, {peso(late)} unpaid. Under the Contract to Sell, AAAC may now end the
+            {standing.missed} payments missed in a row, {peso(late)} unpaid. Under the Contract to Sell, AAA Realty may now end the
             contract. Parcela doesn&apos;t cancel anything by itself: if the owner decides to, send the 3 notices below first. A
             buyer who has paid for 2 years or more may be owed a refund under the Maceda Law (RA 6552).
           </>

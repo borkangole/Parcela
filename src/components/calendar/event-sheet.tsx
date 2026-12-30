@@ -253,7 +253,7 @@ function EventForm({
               id="ev-place"
               value={place}
               onChange={(e) => setPlace(e.target.value)}
-              placeholder={kind === "SITE_VISIT" ? "Costa Preciosa" : "e.g. AAAC office"}
+              placeholder={kind === "SITE_VISIT" ? "Costa Preciosa" : "e.g. AAA Realty office"}
               className="h-10"
             />
           </Field>

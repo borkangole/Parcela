@@ -34,7 +34,7 @@ export function render(e: Email) {
     e.intro,
     ...e.lines.map((l) => `- ${l.text}${l.href ? `\n  ${appUrl(l.href)}` : ""}`),
     e.button ? `\n${e.button.label}: ${appUrl(e.button.href)}` : "",
-    "\nParcela, AAAC Corporation. To stop these emails, turn them off in your account in Parcela.",
+    "\nParcela, AAA Realty. To stop these emails, turn them off in your account in Parcela.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -47,7 +47,7 @@ ${e.intro ? `<p style="margin:0 0 16px;font-size:15px;line-height:1.5">${esc(e.i
 <ul style="margin:0 0 20px;padding-left:20px;font-size:15px;line-height:1.5">${e.lines.map(li).join("")}</ul>
 ${e.button ? `<a href="${esc(appUrl(e.button.href))}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-size:14px">${esc(e.button.label)}</a>` : ""}
 </div>
-<p style="max-width:560px;margin:12px auto 0;font-size:12px;color:#888;line-height:1.5">AAAC Corporation. To stop these emails, turn them off in your account in Parcela.</p>
+<p style="max-width:560px;margin:12px auto 0;font-size:12px;color:#888;line-height:1.5">AAA Realty. To stop these emails, turn them off in your account in Parcela.</p>
 </body></html>`;
   return { text, html };
 }

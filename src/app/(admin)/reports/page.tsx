@@ -78,7 +78,7 @@ async function Reports({ searchParams }: Pick<PageProps<"/reports">, "searchPara
 
       <header className="mb-6">
         <p className="hidden font-mono text-[0.6875rem] tracking-[0.2em] text-grey uppercase print:block">
-          {projects.map((p) => p.name).join(" and ")} · AAAC Corporation
+          {projects.map((p) => p.name).join(" and ")} · AAA Realty
         </p>
         <h2 className="text-[1.375rem] font-semibold tracking-[-0.01em] text-ink">
           {report.title}

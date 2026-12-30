@@ -560,11 +560,11 @@ async function main() {
   // Calendar: site visits, signings and meetings around today.
   const EVENTS: [string, Kind, string, string | null, string | null, number | null, boolean, string | null][] = [
     ["Site visit with Jasmine Lacson", "SITE_VISIT", "2026-11-29", "09:00", "10:30", 0, false, "Costa Preciosa site office"],
-    ["Contract signing: CN-0012", "SIGNING", "2026-12-02", "14:00", "15:00", 1, false, "AAAC office, Iloilo City"],
-    ["Weekly sales meeting", "MEETING", "2026-11-30", "08:30", "09:30", null, true, "AAAC office, Iloilo City"],
-    ["Weekly sales meeting", "MEETING", "2026-11-23", "08:30", "09:30", null, true, "AAAC office, Iloilo City"],
-    ["Weekly sales meeting", "MEETING", "2026-11-16", "08:30", "09:30", null, true, "AAAC office, Iloilo City"],
-    ["Weekly sales meeting", "MEETING", "2026-11-09", "08:30", "09:30", null, true, "AAAC office, Iloilo City"],
+    ["Contract signing: CN-0012", "SIGNING", "2026-12-02", "14:00", "15:00", 1, false, "AAA Realty office, Iloilo City"],
+    ["Weekly sales meeting", "MEETING", "2026-11-30", "08:30", "09:30", null, true, "AAA Realty office, Iloilo City"],
+    ["Weekly sales meeting", "MEETING", "2026-11-23", "08:30", "09:30", null, true, "AAA Realty office, Iloilo City"],
+    ["Weekly sales meeting", "MEETING", "2026-11-16", "08:30", "09:30", null, true, "AAA Realty office, Iloilo City"],
+    ["Weekly sales meeting", "MEETING", "2026-11-09", "08:30", "09:30", null, true, "AAA Realty office, Iloilo City"],
     ["Site visit with Francis Ilagan", "SITE_VISIT", "2026-12-05", "10:00", "11:00", 2, false, "Consolacion"],
     ["Tripping: Cabrera family", "SITE_VISIT", "2026-11-28", "15:00", "16:30", 1, false, "Consolacion"],
     ["Deed signing: CP-0009", "SIGNING", "2026-11-18", "10:00", "11:00", 0, false, "Notary, Iloilo City"],

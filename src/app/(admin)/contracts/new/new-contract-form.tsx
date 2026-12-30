@@ -598,7 +598,7 @@ export function NewContractForm({
             >
               <p className="-mt-2 text-[0.8125rem] text-grey">
                 {inHouse
-                  ? "The buyer pays AAAC directly, after the down payment."
+                  ? "The buyer pays AAA Realty directly, after the down payment."
                   : `Paid in one go by the buyer's ${through === "PAG_IBIG" ? "Pag-IBIG" : "bank"} loan, after the down payment. The down payment months give time to get the loan approved.`}
               </p>
               {inHouse ? (

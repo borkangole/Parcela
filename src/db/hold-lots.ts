@@ -13,7 +13,7 @@ import { user as users } from "./auth-schema";
 import { auditLogs, lots, projects } from "./schema";
 import { shortLotCode } from "../data/projects";
 
-const DEFAULT_REASON = "Not for sale: not on AAAC's list of available lots";
+const DEFAULT_REASON = "Not for sale: not on AAA Realty's list of available lots";
 
 /** "1-39,62-68" → 1…39 and 62…68. */
 function numbers(list: string) {

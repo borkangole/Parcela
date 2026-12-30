@@ -51,7 +51,7 @@ export function ParcelaLogo({
       <ParcelaMark className={markClassName} />
       <span className="text-[0.95em] font-semibold tracking-[0.32em] uppercase">
         Parcela
-        <span className="sr-only">, AAAC Corporation</span>
+        <span className="sr-only">, AAA Realty</span>
       </span>
     </span>
   );

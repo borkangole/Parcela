@@ -4,9 +4,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Parcela · AAAC Corporation",
+    name: "Parcela · AAA Realty",
     short_name: "Parcela",
-    description: "Lots, contracts and payments for AAAC Corporation's subdivisions.",
+    description: "Lots, contracts and payments for AAA Realty's subdivisions.",
     start_url: "/",
     scope: "/",
     display: "standalone",

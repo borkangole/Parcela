@@ -5,9 +5,9 @@ import { getSession } from "@/lib/session";
 import { Landing } from "./landing/landing";
 
 export const metadata: Metadata = {
-  title: "Parcela | Lot sales and collections for AAAC",
+  title: "Parcela | Lot sales and collections for AAA Realty",
   description:
-    "AAAC Corporation's agents and office: one live lot map, and one record of every buyer, contract and payment.",
+    "AAA Realty's agents and office: one live lot map, and one record of every buyer, contract and payment.",
 };
 
 /** Anyone signed in goes straight into the app: admins to the dashboard, which sends agents on to /agent. */

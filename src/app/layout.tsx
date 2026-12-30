@@ -6,8 +6,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "Parcela | AAAC",
-  description: "Real estate management system for AAAC Corporation",
+  title: "Parcela | AAA Realty",
+  description: "Real estate management system for AAA Realty",
   // Opened from the home screen it runs like an app, without the browser bars.
   appleWebApp: { capable: true, title: "Parcela", statusBarStyle: "default" },
 };

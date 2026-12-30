@@ -315,7 +315,7 @@ function TermsCard({
                 />
                 <p className="text-[0.75rem] text-grey">
                   {inHouse
-                    ? "The buyer pays AAAC, after the down payment."
+                    ? "The buyer pays AAA Realty, after the down payment."
                     : "The loan pays the balance in one go, after the down payment months."}
                 </p>
               </div>

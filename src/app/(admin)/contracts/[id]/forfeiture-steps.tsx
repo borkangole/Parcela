@@ -220,7 +220,7 @@ export function ForfeitureSteps({
 function LawNote() {
   return (
     <p className="text-grey">
-      Check with AAAC&apos;s lawyer first. For a buyer on installments, the Maceda Law (RA 6552) asks for at least 60 days of grace, then
+      Check with AAA Realty&apos;s lawyer first. For a buyer on installments, the Maceda Law (RA 6552) asks for at least 60 days of grace, then
       30 days after they receive a notarized notice of cancellation.
     </p>
   );

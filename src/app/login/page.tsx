@@ -37,7 +37,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         </div>
 
         <p className="login-enter text-[0.8125rem] text-grey" style={{ animationDelay: "400ms" }}>
-          AAAC Corporation <span className="text-ink-3">/</span> Lot sales and accounts
+          AAA Realty <span className="text-ink-3">/</span> Lot sales and accounts
         </p>
       </aside>
 
@@ -54,7 +54,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         </div>
 
         <p className="mx-auto w-full max-w-[25rem] text-[0.75rem] text-grey">
-          Secure access for AAAC Corporation admins and agents.
+          Secure access for AAA Realty admins and agents.
         </p>
       </section>
     </main>

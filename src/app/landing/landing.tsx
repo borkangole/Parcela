@@ -87,13 +87,13 @@ export function Landing() {
           <div className="grid flex-1 items-center gap-12 pb-16 lg:grid-cols-[1fr_1.05fr] lg:gap-16">
             <div>
               <div className="login-enter" style={{ animationDelay: "60ms" }}>
-                <Eyebrow dark>AAAC Corporation · San Miguel, Iloilo</Eyebrow>
+                <Eyebrow dark>AAA Realty · San Miguel, Iloilo</Eyebrow>
               </div>
               <h1
                 className="login-enter mt-5 text-[2.5rem] leading-[1.04] font-semibold tracking-[-0.025em] sm:text-[3.25rem] xl:text-[3.75rem]"
                 style={{ animationDelay: "120ms" }}
               >
-                Lot sales and collections for AAAC&rsquo;s agents and office
+                Lot sales and collections for AAA Realty&rsquo;s agents and office
               </h1>
               <p
                 className="login-enter mt-6 max-w-[34rem] text-[1.0625rem] leading-relaxed text-silver"
@@ -269,7 +269,7 @@ export function Landing() {
                   Sign in to Parcela
                 </h2>
                 <p className="mt-6 max-w-[32rem] text-[1.0625rem] leading-relaxed text-silver">
-                  Use the email and password the AAAC office gave you. No login yet? The office makes one for every
+                  Use the email and password the AAA Realty office gave you. No login yet? The office makes one for every
                   agent.
                 </p>
                 <SignIn dark className="mt-10 self-start" />
@@ -279,7 +279,7 @@ export function Landing() {
             </div>
             <footer className="flex flex-col gap-4 border-t border-ink-2 py-8 text-[0.8125rem] text-grey sm:flex-row sm:items-center sm:justify-between">
               <ParcelaLogo className="text-[0.8125rem] text-white" markClassName="size-7" />
-              <p>© 2026 AAAC Corporation · Lot sales and accounts</p>
+              <p>© 2026 AAA Realty · Lot sales and accounts</p>
             </footer>
           </div>
         </section>

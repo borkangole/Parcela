@@ -88,7 +88,7 @@ async function Statement({ params }: Pick<PageProps<"/contracts/[id]/statement">
       <article className="mx-auto max-w-[52rem] rounded-lg border border-border/80 bg-white px-10 py-10 text-ink shadow-xs print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
         <header className="flex flex-wrap items-start justify-between gap-6 border-b-2 border-ink pb-6">
           <div>
-            <p className="text-[1.125rem] font-semibold tracking-[-0.01em]">AAAC Corporation</p>
+            <p className="text-[1.125rem] font-semibold tracking-[-0.01em]">AAA Realty</p>
             <p className="mt-1 text-[0.8125rem] text-grey">
               {c.site.name}
               {c.site.location ? ` · ${c.site.location}` : ""}
@@ -298,7 +298,7 @@ async function Statement({ params }: Pick<PageProps<"/contracts/[id]/statement">
 
         <footer className="mt-8 space-y-1 text-[0.75rem] text-grey">
           <p>
-            Payments count once AAAC Corporation has verified them. Anything paid after {asOf}, or still being checked,
+            Payments count once AAA Realty has verified them. Anything paid after {asOf}, or still being checked,
             isn&apos;t included yet. Please quote contract {c.contractNo} with every payment.
           </p>
           <p>

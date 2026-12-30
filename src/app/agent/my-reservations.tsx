@@ -21,8 +21,8 @@ function reminder(r: EndingReservation, agentFirstName: string) {
   const amount = formatPesoExact(r.firstDue / 100);
   const due = r.firstDue > 0 ? ` Your ${r.firstDueName} of ${amount} is due by then.` : "";
   return r.daysLeft < 0
-    ? `Hi ${first}, good day! This is ${agentFirstName} of AAAC. Your reservation of Lot ${r.lot} at ${r.site} ended on ${formatDay(r.until)}.${r.firstDue > 0 ? ` Your ${r.firstDueName} of ${amount} is still unpaid.` : ""} Please message me so we can keep the lot for you. Thank you!`
-    : `Hi ${first}, good day! This is ${agentFirstName} of AAAC. A reminder that your reservation of Lot ${r.lot} at ${r.site} holds until ${formatDay(r.until)}.${due} Thank you!`;
+    ? `Hi ${first}, good day! This is ${agentFirstName} of AAA Realty. Your reservation of Lot ${r.lot} at ${r.site} ended on ${formatDay(r.until)}.${r.firstDue > 0 ? ` Your ${r.firstDueName} of ${amount} is still unpaid.` : ""} Please message me so we can keep the lot for you. Thank you!`
+    : `Hi ${first}, good day! This is ${agentFirstName} of AAA Realty. A reminder that your reservation of Lot ${r.lot} at ${r.site} holds until ${formatDay(r.until)}.${due} Thank you!`;
 }
 
 export function MyReservations({ rows, agentFirstName }: { rows: EndingReservation[]; agentFirstName: string }) {
