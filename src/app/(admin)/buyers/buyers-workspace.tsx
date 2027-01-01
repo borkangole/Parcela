@@ -5,7 +5,9 @@ import { ArrowUpRight, ChevronRight, Search } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { type BuyerResult, updateBuyer } from "@/actions/buyers";
+import { deleteBuyer } from "@/actions/delete";
 import { ContractStatusBadge } from "@/components/contracts/contract-status";
+import { DeleteRecord } from "@/components/people/delete-record";
 import { History } from "@/components/people/history";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +22,7 @@ import { matchesLotCode } from "@/data/projects";
 export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events: AuditEvent[] }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const heading = useRef<HTMLElement>(null);
 
   const q = query.trim().toLowerCase();
@@ -36,6 +39,11 @@ export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events
 
   return (
     <>
+      {notice ? (
+        <p role="status" className="mb-4 rounded-md border border-border/80 bg-card px-4 py-3 text-[0.875rem] text-ink">
+          {notice}
+        </p>
+      ) : null}
       <section className="min-w-0 rounded-lg border border-border/80 bg-card">
         <div className="flex justify-end border-b border-border/80 p-6">
           <div className="relative w-full sm:w-64">
@@ -178,6 +186,25 @@ export function BuyersWorkspace({ buyers, events }: { buyers: BuyerRow[]; events
               </section>
               <BuyerForm key={[buyer.id, buyer.fullName, buyer.phone, buyer.email, buyer.address, buyer.notes].join("|")} buyer={buyer} />
               <History events={events.filter((e) => e.entityId === buyer.id)} describe={describeBuyerEvent} />
+              <div className="border-t border-border/80 px-6 py-5">
+                {buyer.contracts.length ? (
+                  // On a contract (even a cancelled one), the buyer stays: receipts and the contract name them.
+                  <p className="text-[0.8125rem] text-grey">
+                    On {buyer.contracts.length === 1 ? "a contract" : "contracts"}, so this buyer can&apos;t be deleted. Edit the details
+                    above instead.
+                  </p>
+                ) : (
+                  <DeleteRecord
+                    what={buyer.fullName}
+                    consequence="This buyer is on no contract, so only their contact details go."
+                    action={() => deleteBuyer({ id: buyer.id })}
+                    onDeleted={(message) => {
+                      setOpen(null);
+                      setNotice(message);
+                    }}
+                  />
+                )}
+              </div>
             </>
           ) : null}
         </SheetContent>

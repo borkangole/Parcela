@@ -26,6 +26,7 @@ export function AgentsWorkspace({
   const [query, setQuery] = useState("");
   // "new" = the add form; an id = that agent; null = closed.
   const [open, setOpen] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const counts = { ACTIVE: agents.filter((a) => a.active).length, DEACTIVATED: agents.filter((a) => !a.active).length };
   const q = query.trim().toLowerCase();
@@ -53,6 +54,11 @@ export function AgentsWorkspace({
 
   return (
     <>
+      {notice ? (
+        <p role="status" className="mb-4 rounded-md border border-border/80 bg-card px-4 py-3 text-[0.875rem] text-ink">
+          {notice}
+        </p>
+      ) : null}
       <section className="min-w-0 rounded-lg border border-border/80 bg-card">
         <div className="flex flex-col gap-4 border-b border-border/80 p-6 sm:flex-row sm:items-center sm:justify-between">
           <Chips label="Show">
@@ -175,6 +181,10 @@ export function AgentsWorkspace({
         places={places}
         onClose={() => setOpen(null)}
         onCreated={(id) => setOpen(id)}
+        onDeleted={(message) => {
+          setOpen(null);
+          setNotice(message);
+        }}
       />
     </>
   );

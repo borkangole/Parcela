@@ -23,6 +23,35 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 // ─────────────────────────── Contracts and payments ───────────────────────────
 
+// An edit to a contract, field by field: "Agent: Ana → Ben · Price: ₱1,000,000.00 → ₱950,000.00".
+const CONTRACT_FIELD: Record<string, [string, (v: unknown) => string]> = {
+  agent: ["Agent", s],
+  reservationExpiresAt: ["Reservation until", (v) => (v ? formatDay(s(v)) : "none")],
+  totalPrice: ["Price", peso],
+  reservationFee: ["Reservation fee", peso],
+  reservationInDownPayment: ["Fee counts toward the down payment", (v) => (v ? "yes" : "no")],
+  downPayment: ["Down payment", peso],
+  downPaymentMonths: ["Down payment months", s],
+  downPaymentInterestRate: ["Down payment interest", (v) => `${Number(v)}% a month`],
+  termMonths: ["In-house months", s],
+  balanceThrough: ["Balance through", (v) => (v ? (BALANCE_THROUGH_LABEL[v as BalanceThrough] ?? s(v)) : "none")],
+  interestRate: ["Interest", (v) => `${Number(v)}% a year`],
+  penaltyRate: ["Late penalty", (v) => `${Number(v)}% a month`],
+  monthlyAmortization: ["Monthly", peso],
+  reservedAt: ["Reserved on", (v) => formatDay(s(v))],
+  startDate: ["Balance starts", (v) => formatDay(s(v))],
+};
+
+function describeContractEdit(e: AuditEntry): string {
+  const before = e.before ?? {};
+  const after = e.after ?? {};
+  const parts = Object.keys(after).map((k) => {
+    const [label, show] = CONTRACT_FIELD[k] ?? [k, s];
+    return `${label}: ${show(before[k])} → ${show(after[k])}`;
+  });
+  return parts.length ? `Edited. ${parts.join(" · ")}` : "Edited";
+}
+
 export function describeContractEvent(e: AuditEntry): string {
   const after = e.after ?? {};
   switch (e.action) {
@@ -58,6 +87,10 @@ export function describeContractEvent(e: AuditEntry): string {
       return `${s(after.name)} added as a buyer`;
     case "contract.buyer_removed":
       return `${s((e.before ?? {}).name)} taken off as a buyer`;
+    case "contract.edited":
+      return describeContractEdit(e);
+    case "contract.deleted":
+      return `Deleted ${s((e.before ?? {}).contractNo)}${(e.before ?? {}).lot ? ` (Lot ${s((e.before ?? {}).lot)})` : ""}: made by mistake`;
     case "payment.recorded":
       return `Payment recorded: ${peso(after.amount)}, receipt ${s(after.receiptNo)}`;
     case "payment.recorded_verified":
@@ -79,6 +112,7 @@ export function describeLotEvent(e: AuditEntry): string {
   if (e.action === "lot.released") return after.reason ? `Back on sale: ${s(after.reason)}` : "Released for sale";
   if (e.action === "lot.held_for_report") return `Held for ${s(after.buyer)}, reported by ${s(after.agent)}`;
   if (e.action === "lot.reserved") return `Reserved under ${s(after.contract) || "a contract"}`;
+  if (e.action === "lot.contract_deleted") return `Back on sale: ${s(after.contract)} was deleted`;
   if (e.action === "lot.sold") return `Sold: the down payment on ${s(after.contract) || "its contract"} has started`;
   if (e.action === "lot.unsold") return `Back to reserved: a payment on ${s(after.contract) || "its contract"} was voided`;
   if (e.action === "lot.contract_cancelled") {
@@ -117,6 +151,7 @@ export function describeInquiryEvent(e: AuditEntry): string {
   const after = e.after ?? {};
   if (e.action === "inquiry.created") return `Added${after.lot ? ` for Lot ${s(after.lot)}` : ""}${after.note ? `: “${s(after.note)}”` : ""}`;
   if (e.action === "inquiry.noted") return `“${s(after.note)}”`;
+  if (e.action === "inquiry.deleted") return `Deleted ${s((e.before ?? {}).clientName)}'s inquiry`;
   if (e.action !== "inquiry.updated") return e.action;
   return Object.entries(after)
     .map(([k, v]) => {
@@ -155,6 +190,8 @@ export function describeAgentEvent(e: AuditEntry): string {
       return "Deactivated";
     case "agent.reactivated":
       return "Reactivated";
+    case "agent.deleted":
+      return `Deleted ${s((e.before ?? {}).fullName)}${(e.before ?? {}).hadLogin ? ", with their login" : ""}`;
     case "agent.updated":
       return capital(
         Object.keys(after)
@@ -195,6 +232,7 @@ const BUYER_FIELD: Record<string, string> = { fullName: "Name", phone: "Phone", 
 
 export function describeBuyerEvent(e: AuditEntry): string {
   if (e.action === "buyer.created") return "Added from the records before Parcela";
+  if (e.action === "buyer.deleted") return `Deleted ${s((e.before ?? {}).fullName)}`;
   if (e.action !== "buyer.updated") return e.action;
   const after = e.after ?? {};
   return Object.keys(after)

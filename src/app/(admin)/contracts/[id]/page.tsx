@@ -22,7 +22,12 @@ import { getAuditEvents } from "@/lib/queries/people";
 import { requirePermission } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { ORDINAL, paidTwoYears } from "@/lib/notices";
+import { contractTermsLock } from "@/actions/contracts";
+import { contractDeleteBlock, contractFromReport } from "@/lib/deletes";
+import { getActiveAgents } from "@/lib/queries/inquiries";
 import { CancelContract, ExtendReservation, TaxSplit } from "./contract-actions";
+import { DeleteContract } from "./contract-delete";
+import { EditContract } from "./contract-edit";
 import { ContractBuyers } from "./contract-buyers";
 import { ContractPayments } from "./contract-payments";
 import { ForfeitureSteps } from "./forfeiture-steps";
@@ -46,13 +51,24 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const c = await getContract(id);
   if (!c) notFound();
-  const [events, suggestedReceipt, commissionRows, allBuyers] = await Promise.all([
+  const [events, suggestedReceipt, commissionRows, allBuyers, agentChoices, termsLock, deleteBlock, fromReport] = await Promise.all([
     getAuditEvents("contract", [c.id]),
     suggestReceiptNo(),
     c.agent ? getCommissions({ contractId: c.id }) : Promise.resolve([]),
     // For adding someone already in Parcela as another buyer.
     c.status !== "CANCELLED" ? getBuyers() : Promise.resolve([]),
+    // Editing: who can take the sale, and whether the terms can still change.
+    c.status !== "CANCELLED" ? getActiveAgents() : Promise.resolve([]),
+    contractTermsLock(c.id),
+    contractDeleteBlock(c.id),
+    contractFromReport(c.id),
   ]);
+  // The first down payment's and the balance's due days, from the schedule as it stands.
+  const dpFirstDue =
+    c.schedule.find((l) => l.kind === "DOWN_PAYMENT")?.dueOn ??
+    c.schedule.find((l) => l.kind !== "RESERVATION")?.dueOn ??
+    c.reservedOn;
+  const balanceFirstDue = c.schedule.find((l) => l.kind === "MONTHLY" || l.kind === "BALANCE")?.dueOn ?? dpFirstDue;
   const buyerChoices = allBuyers.map((b) => ({ id: b.id, fullName: b.fullName, phone: b.phone }));
 
   const total = c.schedule.reduce((s, l) => s + l.amount, 0);
@@ -358,6 +374,31 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
           {open ? (
             <Card title="Actions">
               <div className="space-y-5">
+                <EditContract
+                  contract={{
+                    id: c.id,
+                    contractNo: c.contractNo,
+                    status: c.status,
+                    site: c.site.slug ?? "",
+                    agentId: c.agent?.id ?? null,
+                    price: c.price,
+                    reservationFee: c.reservationFee,
+                    reservationInDownPayment: c.reservationInDownPayment,
+                    downPayment: c.downPayment,
+                    downPaymentMonths: c.downPaymentMonths,
+                    downPaymentInterestRate: c.downPaymentInterestRate,
+                    termMonths: c.termMonths,
+                    balanceThrough: c.balanceThrough,
+                    interestRate: c.interestRate,
+                    penaltyRate: c.penaltyRate,
+                    reservedOn: c.reservedOn,
+                    reservationExpiresOn: c.reservationExpiresOn,
+                    downPaymentFirstDue: dpFirstDue,
+                    balanceFirstDue,
+                  }}
+                  agents={agentChoices}
+                  lock={termsLock}
+                />
                 {c.status === "RESERVED" ? (
                   <ExtendReservation id={c.id} reservedOn={c.reservedOn} current={c.reservationExpiresOn} today={c.today} />
                 ) : null}
@@ -372,6 +413,17 @@ async function Contract({ params, searchParams }: PageProps<"/contracts/[id]">) 
               </div>
             </Card>
           ) : null}
+
+          <Card title="Made by mistake?">
+            <DeleteContract
+              id={c.id}
+              contractNo={c.contractNo}
+              lotCode={c.lot.code}
+              fromReport={fromReport}
+              cancelled={!open}
+              block={deleteBlock}
+            />
+          </Card>
         </div>
       </div>
 

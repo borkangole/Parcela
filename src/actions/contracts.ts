@@ -11,6 +11,7 @@ import {
   agents,
   auditLogs,
   buyers,
+  commissions,
   contractBuyers,
   contracts,
   inquiries,
@@ -26,6 +27,7 @@ import { BALANCE_THROUGH, MAX_RESERVATION_DAYS } from "@/data/terms";
 import { TAX_PARTIES } from "@/lib/contracts";
 import { addDays, dateToDay, dayToDate, formatDay, todayInManila } from "@/lib/dates";
 import { syncCommission } from "@/lib/commission-sync";
+import { syncContract } from "@/lib/contract-status";
 import { brokeUniqueRule } from "@/lib/db-errors";
 import { isOpen } from "@/lib/inquiries";
 import { getContract } from "@/lib/queries/contracts";
@@ -592,4 +594,218 @@ export async function removeContractBuyer(raw: unknown): Promise<ContractResult>
   if (!removed) return { ok: false, error: "That buyer isn't on this contract." };
   refresh(id);
   return { ok: true, id, message: `${b?.fullName ?? "The buyer"} is off the contract.` };
+}
+
+// ─────────────────────────── Edit ───────────────────────────
+// The agent and the reservation's end date can change anytime. The price and payment terms can
+// change until the buyer has paid more than the reservation fee: then the schedule is made again
+// from the new terms. After that the terms are what the buyer is paying on, and a real change is
+// a new contract (cancel this one).
+
+const EditContract = z.object({
+  id: z.string().min(1),
+  agentId: z.string().default(""),
+  reservationExpiresOn: day.optional(),
+  terms: z
+    .object({
+      price: pesos("price"),
+      reservationFee: pesos("reservation fee"),
+      reservationInDownPayment: z.boolean(),
+      downPayment: pesos("down payment"),
+      downPaymentMonths: z.coerce.number().int(),
+      downPaymentInterestRate: rate("down payment interest", 5),
+      termMonths: z.coerce.number().int(),
+      balanceThrough: z.enum(BALANCE_THROUGH).nullable(),
+      interestRate: rate("interest rate", 36),
+      penaltyRate: rate("late penalty", 10),
+      reservedOn: day,
+      downPaymentFirstDue: day,
+      balanceFirstDue: day,
+    })
+    .optional(),
+});
+
+/** What the buyer has paid that counts (verified, not voided), in centavos. */
+async function countedPaid(contractId: string) {
+  const [row] = await db
+    .select({ paid: sql<string>`coalesce(sum(${payments.amount}), 0)` })
+    .from(payments)
+    .where(and(eq(payments.contractId, contractId), sql`${payments.verifiedAt} is not null`, sql`${payments.voidedAt} is null`));
+  return Math.round(Number(row?.paid ?? 0) * 100);
+}
+
+/** Why the terms can't be changed any more, or null. Shown on the contract page too. */
+export async function contractTermsLock(id: string): Promise<string | null> {
+  await requirePermission({ contract: ["view"] });
+  const [c] = await db.select().from(contracts).where(eq(contracts.id, id));
+  if (!c) return "That contract no longer exists.";
+  if (c.status === "CANCELLED") return "It's cancelled.";
+  if (c.status === "COMPLETED") return "It's fully paid.";
+  const paid = await countedPaid(id);
+  const fee = Math.round(Number(c.reservationFee) * 100);
+  if (paid > fee) {
+    return "The buyer has paid more than the reservation fee, so the terms are set. To change them, cancel and make a new contract.";
+  }
+  return null;
+}
+
+export async function updateContract(raw: unknown): Promise<ContractResult> {
+  const user = await requirePermission({ contract: ["create"] });
+  const parsed = EditContract.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form and try again." };
+  const d = parsed.data;
+
+  const [c] = await db.select().from(contracts).where(eq(contracts.id, d.id));
+  if (!c) return { ok: false, error: "That contract no longer exists." };
+  if (c.status === "CANCELLED") return { ok: false, error: "This contract is cancelled, so it can't be changed." };
+
+  const before: Record<string, unknown> = {};
+  const after: Record<string, unknown> = {};
+  const set: Partial<typeof contracts.$inferInsert> = {};
+
+  // The agent. Not once a commission on this sale has been paid: that money went to someone.
+  const agentId = d.agentId || null;
+  if (agentId !== c.agentId) {
+    const [paidOut] = await db
+      .select({ id: commissions.id })
+      .from(commissions)
+      .where(and(eq(commissions.contractId, c.id), eq(commissions.status, "PAID")))
+      .limit(1);
+    if (paidOut) return { ok: false, error: "A commission on this sale was already paid, so the agent can't change." };
+    if (agentId) {
+      const [agent] = await db.select().from(agents).where(eq(agents.id, agentId));
+      if (!agent || !agent.active) return { ok: false, error: "Pick an active agent, or no agent for a direct sale." };
+      if (!(await agentWorksIn(agent.id, c.lotId))) {
+        return { ok: false, error: `${agent.fullName} doesn't work in this subdivision. Add it on the Agents page first.` };
+      }
+    }
+    const names = await db
+      .select({ id: agents.id, name: agents.fullName })
+      .from(agents)
+      .where(inArray(agents.id, [c.agentId ?? "", agentId ?? ""]));
+    const nameOf = (x: string | null) => names.find((n) => n.id === x)?.name ?? "No agent";
+    set.agentId = agentId;
+    before.agent = nameOf(c.agentId);
+    after.agent = nameOf(agentId);
+  }
+
+  // The terms, while they can still change.
+  let schedule: ReturnType<typeof buildSchedule> | null = null;
+  const t = d.terms;
+  const reservedOn = t?.reservedOn ?? dateToDay(c.reservedAt);
+  if (t) {
+    const lock = await contractTermsLock(c.id);
+    if (lock) return { ok: false, error: lock };
+    const paid = await countedPaid(c.id);
+    const oldFee = Math.round(Number(c.reservationFee) * 100);
+    if (paid > 0 && t.reservationFee !== oldFee) {
+      return { ok: false, error: "The reservation fee is already paid, so it stays the same. The rest of the terms can change." };
+    }
+    const terms = {
+      price: t.price,
+      reservationFee: t.reservationFee,
+      reservationInDownPayment: t.reservationInDownPayment,
+      downPayment: t.downPayment,
+      downPaymentMonths: t.downPaymentMonths,
+      downPaymentInterestRate: t.downPaymentInterestRate,
+      termMonths: t.termMonths,
+      interestRate: t.interestRate,
+      reservedOn: t.reservedOn,
+      downPaymentFirstDue: t.downPaymentFirstDue,
+      balanceFirstDue: t.balanceFirstDue,
+      balanceThrough: t.balanceThrough,
+    };
+    const problem = checkTerms(terms);
+    if (problem) return { ok: false, error: problem };
+    schedule = buildSchedule(terms);
+    const next = {
+      totalPrice: pesoString(t.price),
+      reservationFee: pesoString(t.reservationFee),
+      reservationInDownPayment: t.reservationInDownPayment,
+      downPayment: pesoString(t.downPayment),
+      downPaymentMonths: t.downPaymentMonths,
+      downPaymentInterestRate: t.downPaymentInterestRate.toFixed(2),
+      termMonths: t.termMonths,
+      balanceThrough: t.balanceThrough,
+      interestRate: t.interestRate.toFixed(2),
+      penaltyRate: t.penaltyRate.toFixed(2),
+      monthlyAmortization: pesoString(schedule.monthly),
+      reservedAt: dayToDate(t.reservedOn),
+      startDate: dayToDate(t.balanceFirstDue),
+    };
+    // Log only what really changed, in words and numbers people read.
+    const was: Record<keyof typeof next, unknown> = {
+      totalPrice: c.totalPrice,
+      reservationFee: c.reservationFee,
+      reservationInDownPayment: c.reservationInDownPayment,
+      downPayment: c.downPayment,
+      downPaymentMonths: c.downPaymentMonths,
+      downPaymentInterestRate: c.downPaymentInterestRate,
+      termMonths: c.termMonths,
+      balanceThrough: c.balanceThrough,
+      interestRate: c.interestRate,
+      penaltyRate: c.penaltyRate,
+      monthlyAmortization: c.monthlyAmortization,
+      reservedAt: c.reservedAt,
+      startDate: c.startDate,
+    };
+    const same = (a: unknown, b: unknown) =>
+      a instanceof Date || b instanceof Date
+        ? (a instanceof Date ? dateToDay(a) : a) === (b instanceof Date ? dateToDay(b) : b)
+        : typeof a === "string" && typeof b === "string" && !Number.isNaN(Number(a)) && !Number.isNaN(Number(b))
+          ? Number(a) === Number(b)
+          : a === b;
+    for (const k of Object.keys(next) as (keyof typeof next)[]) {
+      if (!same(was[k], next[k])) {
+        before[k] = was[k] instanceof Date ? dateToDay(was[k] as Date) : was[k];
+        after[k] = next[k] instanceof Date ? dateToDay(next[k] as Date) : next[k];
+      }
+    }
+    Object.assign(set, next);
+  }
+
+  // The reservation's end date: only on a reservation, and within 30 days of it.
+  if (d.reservationExpiresOn) {
+    const current = c.reservationExpiresAt ? dateToDay(c.reservationExpiresAt) : null;
+    if (d.reservationExpiresOn !== current) {
+      if (c.status !== "RESERVED") {
+        return { ok: false, error: "The buyer has started paying, so the reservation has no end date any more." };
+      }
+      if (d.reservationExpiresOn < reservedOn) return { ok: false, error: "The reservation can't end before it starts." };
+      const latest = addDays(reservedOn, MAX_RESERVATION_DAYS);
+      if (d.reservationExpiresOn > latest) {
+        const last = formatDay(latest);
+        return { ok: false, error: `A reservation holds a lot for ${MAX_RESERVATION_DAYS} days at most. Pick ${last} or earlier.` };
+      }
+      set.reservationExpiresAt = dayToDate(d.reservationExpiresOn);
+      before.reservationExpiresAt = current;
+      after.reservationExpiresAt = d.reservationExpiresOn;
+    }
+  }
+
+  if (Object.keys(after).length === 0) return { ok: true, id: c.id, message: "Nothing changed." };
+
+  await db.transaction(async (tx) => {
+    await tx.update(contracts).set(set).where(eq(contracts.id, c.id));
+    if (schedule) {
+      // Payments aren't tied to lines (they're applied in date order), so the lines can be made again.
+      await tx.delete(installments).where(eq(installments.contractId, c.id));
+      await tx.insert(installments).values(
+        schedule.lines.map((l) => ({
+          contractId: c.id,
+          number: l.number,
+          kind: l.kind,
+          dueDate: dayToDate(l.dueOn),
+          amountDue: pesoString(l.amount),
+        })),
+      );
+    }
+    await tx.insert(auditLogs).values({ actorId: user.id, action: "contract.edited", entity: "contract", entityId: c.id, before, after });
+    if (schedule) await syncContract(tx, c.id, user.id);
+    await syncCommission(tx, c.id, user.id);
+  });
+  refresh(c.id);
+  revalidatePath("/payments");
+  const remade = schedule && Object.keys(after).some((k) => k !== "agent" && k !== "reservationExpiresAt");
+  return { ok: true, id: c.id, message: remade ? "Saved. The payment schedule is made again from the new terms." : "Saved." };
 }

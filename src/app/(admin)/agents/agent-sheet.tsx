@@ -15,6 +15,8 @@ import { generatePassword } from "@/lib/passwords";
 import type { AgentRow, AuditEvent } from "@/lib/queries/people";
 import { cn } from "@/lib/utils";
 import { resetUserPassword, signOutUser } from "../users/actions";
+import { deleteAgent } from "@/actions/delete";
+import { DeleteRecord } from "@/components/people/delete-record";
 import { type AgentResult, createAgent, createAgentLogin, setAgentActive, updateAgent } from "./actions";
 
 type Reveal = { agentId: string; name: string; email: string; password: string };
@@ -30,6 +32,7 @@ export function AgentSheet({
   places,
   onClose,
   onCreated,
+  onDeleted,
 }: {
   mode: "new" | "edit" | "closed";
   agent: AgentRow | null;
@@ -37,6 +40,7 @@ export function AgentSheet({
   places: Places;
   onClose: () => void;
   onCreated: (agentId: string) => void;
+  onDeleted: (message: string) => void;
 }) {
   // Sign-in details to show once, kept here so they survive the switch from "new" to the saved agent.
   const [reveal, setReveal] = useState<Reveal | null>(null);
@@ -73,6 +77,7 @@ export function AgentSheet({
             headingRef={heading}
             reveal={reveal?.agentId === agent.id ? reveal : null}
             onReveal={(r) => setReveal({ agentId: agent.id, ...r })}
+            onDeleted={onDeleted}
           />
         ) : (
           <div className="space-y-3 p-6">
@@ -182,6 +187,7 @@ function AgentDetails({
   headingRef,
   reveal,
   onReveal,
+  onDeleted,
 }: {
   agent: AgentRow;
   events: AuditEvent[];
@@ -189,6 +195,7 @@ function AgentDetails({
   headingRef: React.RefObject<HTMLElement | null>;
   reveal: Reveal | null;
   onReveal: (r: Omit<Reveal, "agentId">) => void;
+  onDeleted: (message: string) => void;
 }) {
   return (
     <>
@@ -221,6 +228,21 @@ function AgentDetails({
       <Activity agent={agent} />
       <Status agent={agent} />
       <History events={events} describe={describeAgentEvent} />
+      <div className="border-t border-border/80 px-6 py-5">
+        {agent.inquiries || agent.sales ? (
+          // Clients or sales: deactivating keeps their history; deleting would lose it.
+          <p className="text-[0.8125rem] text-grey">
+            {agent.fullName} has {agent.sales ? "sales" : "inquiries"}, so the record stays. Deactivate them above instead.
+          </p>
+        ) : (
+          <DeleteRecord
+            what={agent.fullName}
+            consequence={`${agent.fullName} has no clients or sales, so only the record${agent.userId ? " and their login" : ""} go.`}
+            action={() => deleteAgent({ id: agent.id })}
+            onDeleted={onDeleted}
+          />
+        )}
+      </div>
     </>
   );
 }

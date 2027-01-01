@@ -38,6 +38,7 @@ export function InquiriesWorkspace({
   const [agent, setAgent] = useState("");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(initialOpen ?? null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const due = (r: InquiryRow) => isOpen(r.status) && r.followUpOn !== null && r.followUpOn <= today;
   const match: Record<Show, (r: InquiryRow) => boolean> = {
@@ -75,6 +76,11 @@ export function InquiriesWorkspace({
 
   return (
     <>
+      {notice ? (
+        <p role="status" className="mb-4 rounded-md border border-border/80 bg-card px-4 py-3 text-[0.875rem] text-ink">
+          {notice}
+        </p>
+      ) : null}
       <section className="min-w-0 rounded-lg border border-border/80 bg-card">
         <div className="flex flex-col gap-4 border-b border-border/80 p-6 xl:flex-row xl:items-center xl:justify-between">
           <Chips label="Show">
@@ -210,6 +216,10 @@ export function InquiriesWorkspace({
         today={today}
         onClose={() => setOpen(null)}
         onCreated={(id) => setOpen(id)}
+        onDeleted={(message) => {
+          setOpen(null);
+          setNotice(message);
+        }}
       />
     </>
   );

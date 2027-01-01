@@ -25,7 +25,10 @@ export default function ContractsPage({ searchParams }: PageProps<"/contracts">)
 async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "searchParams">) {
   await connection();
   // The dashboard links here with ?show=behind or ?show=notices.
-  const asked = (await searchParams).show;
+  const sp = await searchParams;
+  const asked = sp.show;
+  // After a contract is deleted, its page sends the office here with what happened.
+  const deleted = typeof sp.deleted === "string" ? sp.deleted.slice(0, 300) : null;
   const initialShow: Show = asked === "behind" ? "BEHIND" : asked === "notices" ? "NOTICES" : "OPEN";
   await requirePermission({ contract: ["view"], agent: ["manage"] });
   const ids = await getShownProjectIds();
@@ -38,6 +41,11 @@ async function Contracts({ searchParams }: Pick<PageProps<"/contracts">, "search
       <PageTitle eyebrow="Sales" title="Contracts">
         {open.length} open · {reserved} {reserved === 1 ? "reservation" : "reservations"} waiting on the first down payment
       </PageTitle>
+      {deleted ? (
+        <p role="status" className="mb-4 rounded-md border border-border/80 bg-card px-4 py-3 text-[0.875rem] text-ink">
+          {deleted}
+        </p>
+      ) : null}
       <ReportedReservations rows={reports} />
       <ContractsWorkspace contracts={rows} today={todayInManila()} initialShow={initialShow} />
     </div>

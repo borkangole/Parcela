@@ -5,6 +5,8 @@
 import { MessageSquare, Phone } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { deleteInquiry } from "@/actions/delete";
+import { DeleteRecord } from "@/components/people/delete-record";
 import { History } from "@/components/people/history";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,6 +30,7 @@ export function InquirySheet({
   canReport = true,
   onClose,
   onCreated,
+  onDeleted,
 }: {
   mode: "new" | "edit" | "closed";
   inquiry: InquiryRow | null;
@@ -42,6 +45,8 @@ export function InquirySheet({
   onClose: () => void;
   /** After a new one is saved; message is what to tell the person ("Ana Cruz was added."). */
   onCreated: (id: string, message: string) => void;
+  /** The office's pages only: shows Delete, and says what happened once it's gone. */
+  onDeleted?: (message: string) => void;
 }) {
   const heading = useRef<HTMLElement>(null);
   const [message, setMessage] = useState<{ id: string; text: string } | null>(null);
@@ -103,6 +108,7 @@ export function InquirySheet({
             headingRef={heading}
             message={message?.id === inquiry.id ? message.text : null}
             onMessage={(text) => setMessage({ id: inquiry.id, text })}
+            onDeleted={onDeleted}
           />
         ) : (
           <div className="space-y-3 p-6">
@@ -126,6 +132,7 @@ function Details({
   headingRef,
   message,
   onMessage,
+  onDeleted,
 }: {
   inquiry: InquiryRow;
   events: AuditEvent[];
@@ -136,6 +143,7 @@ function Details({
   headingRef: React.RefObject<HTMLElement | null>;
   message: string | null;
   onMessage: (text: string) => void;
+  onDeleted?: (message: string) => void;
 }) {
   const tel = inquiry.phone?.replace(/[^\d+]/g, "");
   return (
@@ -228,6 +236,17 @@ function Details({
       ) : null}
 
       <History events={events} describe={describeInquiryEvent} />
+
+      {onDeleted ? (
+        <div className="border-t border-border/80 px-6 py-5">
+          <DeleteRecord
+            what="this inquiry"
+            consequence={`${inquiry.clientName}'s inquiry and its notes are removed from the lists.`}
+            action={() => deleteInquiry({ id: inquiry.id })}
+            onDeleted={onDeleted}
+          />
+        </div>
+      ) : null}
     </>
   );
 }

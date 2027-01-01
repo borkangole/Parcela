@@ -7,14 +7,14 @@
 //   reservation fee and first down payment covered → contract "Paying", lot Sold
 //   everything covered         → contract "Fully paid"
 // Payments are never deleted, only voided with a reason.
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
-import { auditLogs, contracts, installments, lots, payments } from "@/db/schema";
-import { amountToStart, statusFromPaid } from "@/lib/contracts";
-import { dateToDay, dayToDate, todayInManila } from "@/lib/dates";
+import { auditLogs, contracts, installments, payments } from "@/db/schema";
+import { dayToDate, todayInManila } from "@/lib/dates";
 import { syncCommission } from "@/lib/commission-sync";
+import { syncContract } from "@/lib/contract-status";
 import { brokeUniqueRule } from "@/lib/db-errors";
 import { toCentavos } from "@/lib/money";
 import { requirePermission } from "@/lib/session";
@@ -23,7 +23,6 @@ import { attachProof } from "@/lib/proofs";
 export type PaymentResult = { ok: true; message: string; paymentId?: string } | { ok: false; error: string };
 
 const METHODS = ["CASH", "BANK_TRANSFER", "GCASH", "CHECK", "OTHER"] as const;
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 const cents = (s: string | null) => Math.round(Number(s ?? 0) * 100);
 const pesoString = (c: number) => (c / 100).toFixed(2);
@@ -31,48 +30,6 @@ const pesoString = (c: number) => (c / 100).toFixed(2);
 function refresh(contractId: string) {
   for (const p of ["/payments", "/contracts", "/dashboard", "/lots", "/buyers", "/agent", "/agent/lots", "/commissions"]) revalidatePath(p);
   revalidatePath(`/contracts/${contractId}`);
-}
-
-/** What the contract's status should be, given its verified payments. Updates it and the lot. */
-async function syncContract(tx: Tx, contractId: string, actorId: string) {
-  const [c] = await tx.select().from(contracts).where(eq(contracts.id, contractId));
-  if (!c || c.status === "CANCELLED") return null;
-
-  const lines = await tx.select().from(installments).where(eq(installments.contractId, contractId));
-  const total = lines.reduce((s, l) => s + cents(l.amountDue), 0);
-  const toStart = amountToStart(lines.map((l) => ({ kind: l.kind, dueOn: dateToDay(l.dueDate), amount: cents(l.amountDue) })));
-  const [{ paid }] = await tx
-    .select({ paid: sql<string>`coalesce(sum(${payments.amount}), 0)` })
-    .from(payments)
-    .where(and(eq(payments.contractId, contractId), isNotNull(payments.verifiedAt), isNull(payments.voidedAt)));
-  const paidC = cents(paid);
-
-  const status = statusFromPaid(paidC, total, toStart);
-  if (status === c.status) return null;
-
-  await tx.update(contracts).set({ status }).where(eq(contracts.id, contractId));
-  await tx
-    .update(lots)
-    .set({ status: status === "RESERVED" ? "RESERVED" : "SOLD" })
-    .where(eq(lots.id, c.lotId));
-  await tx.insert(auditLogs).values([
-    {
-      actorId,
-      action: "contract.status_changed",
-      entity: "contract",
-      entityId: contractId,
-      before: { status: c.status },
-      after: { status },
-    },
-    {
-      actorId,
-      action: status === "RESERVED" ? "lot.unsold" : "lot.sold",
-      entity: "lot",
-      entityId: c.lotId,
-      after: { status: status === "RESERVED" ? "RESERVED" : "SOLD", contract: c.contractNo },
-    },
-  ]);
-  return status;
 }
 
 const statusNote = (s: string | null) =>
